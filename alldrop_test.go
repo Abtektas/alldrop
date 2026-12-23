@@ -3,8 +3,8 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +15,31 @@ import (
 	"testing"
 	"time"
 )
+
+func testLink() string { return "https://192.168.1.2:3737" }
+
+func testNode(t *testing.T, name string) *node {
+	data, err := createCert()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := tls.X509KeyPair(data, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newNode(name, 37370, false, cert, openStore(t.TempDir()+"/keys.json"))
+}
+
+// start serves a node on its own local port and returns its address.
+func start(t *testing.T, n *node) (addr string, stop func()) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go serve(ln, n, n.cert)
+	return ln.Addr().String(), func() { ln.Close() }
+}
 
 type client struct {
 	t      *testing.T
@@ -30,7 +55,9 @@ func join(t *testing.T, base, name string) *client {
 	if j.StatusCode != 200 {
 		t.Fatal("join: ", j.Status)
 	}
-	c.token = string(b)
+	var joined struct{ Token string }
+	json.Unmarshal(b, &joined)
+	c.token = joined.Token
 	r, err := http.Get(base + "/events?token=" + c.token + "&name=" + name)
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +90,7 @@ func (c *client) post(path string, body io.Reader) *http.Response {
 }
 
 func setup(t *testing.T, size int) (from, to *client, id string) {
-	s := httptest.NewServer(newHub("https://192.168.1.2:3737", "ABC234"))
+	s := httptest.NewServer(newHub(testLink, "ABC234"))
 	t.Cleanup(s.CloseClientConnections)
 	from = join(t, s.URL, "A")
 	from.wait("hello", new(any))
@@ -141,7 +168,7 @@ func TestDecline(t *testing.T) {
 }
 
 func TestForeignSitesAreRefused(t *testing.T) {
-	h := newHub("x", "ABC234")
+	h := testNode(t, "x")
 	for _, c := range []struct {
 		host, origin string
 		code         int
@@ -151,6 +178,7 @@ func TestForeignSitesAreRefused(t *testing.T) {
 	} {
 		r, w := httptest.NewRequest("GET", "/", nil), httptest.NewRecorder()
 		r.Host = c.host
+		r.RemoteAddr = "127.0.0.1:5000"
 		if c.origin != "" {
 			r.Header.Set("Origin", c.origin)
 		}
@@ -161,21 +189,8 @@ func TestForeignSitesAreRefused(t *testing.T) {
 	}
 }
 
-func TestDiscovery(t *testing.T) {
-	const port = 37370
-	if a := findHost(port, 100*time.Millisecond); a != "" {
-		t.Fatal("found a host before one started: ", a)
-	}
-	if err := answerSearches(port); err != nil {
-		t.Skip(err)
-	}
-	if a := findHost(port, time.Second); !strings.HasSuffix(a, ":37370") {
-		t.Fatalf("host not found: %q", a)
-	}
-}
-
 func TestJoinCode(t *testing.T) {
-	h := newHub("x", "ABC234")
+	h := newHub(testLink, "ABC234")
 	try := func(code, ip string) int {
 		r, w := httptest.NewRequest("POST", "http://127.0.0.1/join", strings.NewReader(code)), httptest.NewRecorder()
 		r.RemoteAddr = ip + ":5000"
@@ -218,33 +233,88 @@ func TestNames(t *testing.T) {
 }
 
 func TestEncryption(t *testing.T) {
-	data, err := createCert()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, err := tls.X509KeyPair(data, data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	go serve(ln, newHub("x", "ABC234"), &cert)
-	trusted := x509.NewCertPool()
-	trusted.AppendCertsFromPEM(data)
-	c := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: trusted, ServerName: "localhost"}}}
+	n := testNode(t, "x")
+	addr, _ := start(t, n)
+	c := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 	for _, scheme := range []string{"https://", "http://"} { // both, on one port
-		r, err := c.Get(scheme + ln.Addr().String())
+		r, err := c.Get(scheme + addr)
 		if err != nil || r.StatusCode != 200 {
 			t.Fatal(scheme, r, err)
 		}
 	}
 	r, w := httptest.NewRequest("GET", "http://192.168.1.2:3737/get/x/0", nil), httptest.NewRecorder()
 	r.RemoteAddr = "192.168.1.9:5000"
-	localOrRedirect(newHub("x", "ABC234")).ServeHTTP(w, r)
+	n.ServeHTTP(w, r)
 	if w.Code != 307 || w.Header().Get("Location") != "https://192.168.1.2:3737/" {
 		t.Error("another device was served without encryption: ", w.Code)
+	}
+}
+
+func TestComputers(t *testing.T) {
+	a, b := testNode(t, "A"), testNode(t, "B")
+	addr, _ := start(t, a)
+	if err := b.join(addr, ""); err != errRefused {
+		t.Fatal("strangers connected without a code: ", err)
+	}
+	if err := b.join(addr, "WRONG2"); err != errRefused {
+		t.Fatal("a wrong code was accepted: ", err)
+	}
+	if err := b.join(addr, strings.ToLower(a.hub.guard.code)); err != nil {
+		t.Fatal(err)
+	}
+	if b.hub != nil || b.member.name != "A" || !b.member.alive() {
+		t.Fatal("B is not a member")
+	}
+	if err := a.join(addr, ""); err != errBusy {
+		t.Error("A gave up hosting right after B joined: ", err)
+	}
+
+	// The owner's page on B joins A's hub without a code; nobody else's does.
+	page := func(key string) (int, string) {
+		r, w := httptest.NewRequest("POST", "http://localhost:3737/join", nil), httptest.NewRecorder()
+		r.RemoteAddr = "127.0.0.1:5000"
+		r.Header.Set("X-Key", key)
+		b.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	if c, body := page(b.store.Local); c != 200 || !strings.Contains(body, a.hub.guard.code) {
+		t.Error("the owner's page could not join: ", c, body)
+	}
+	if c, _ := page("x"); c != 401 {
+		t.Error("a page without the owner's key joined: ", c)
+	}
+
+	// From now on they know each other, whichever of them hosts.
+	b.leave()
+	addrB, _ := start(t, b)
+	a.pledge = time.Time{}
+	if err := a.join(addrB, ""); err != nil {
+		t.Fatal("the computers forgot each other: ", err)
+	}
+	// Also after a restart.
+	if keys := openStore(b.store.path).keys(); len(keys) != 2 {
+		t.Error("B did not save its keys: ", len(keys))
+	}
+}
+
+// Someone who relays messages between two computers has another certificate.
+func TestManInTheMiddle(t *testing.T) {
+	a, b, evil := testNode(t, "A"), testNode(t, "B"), testNode(t, "E")
+	b.store.trust(a.store.keys())
+	addr, _ := start(t, a)
+	relay := newMembership(addr, sha256.Sum256(a.cert.Certificate[0]))
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go serve(ln, relay.proxy, evil.cert)
+	for _, code := range []string{"", a.hub.guard.code} {
+		if err := b.join(ln.Addr().String(), code); err != errRefused {
+			t.Errorf("code %q went through a relay: %v", code, err)
+		}
+	}
+	if err := b.join(addr, ""); err != nil {
+		t.Error("the direct way fails: ", err)
 	}
 }

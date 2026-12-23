@@ -32,6 +32,7 @@ const (
 // device is one open browser page. The token is its secret; the ID is public.
 type device struct {
 	id, name, token string
+	remote          bool        // not on the host computer itself
 	events          chan []byte // nil while offline
 	offline         *time.Timer
 }
@@ -60,28 +61,24 @@ type pull struct {
 type hub struct {
 	mux       *http.ServeMux
 	guard     guard
-	link      string
+	link      func() string
 	mu        sync.Mutex
 	devices   map[string]*device // by token
 	transfers map[string]*transfer
 	pulls     map[string]*pull
 }
 
-func newHub(link, code string) *hub {
+func newHub(link func() string, code string) *hub {
 	h := &hub{mux: http.NewServeMux(), link: link, guard: guard{code: code}, devices: map[string]*device{},
 		transfers: map[string]*transfer{}, pulls: map[string]*pull{}}
-	h.mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Write(page)
-	})
+	h.mux.HandleFunc("GET /{$}", servePage)
 	h.mux.HandleFunc("GET /qr.svg", func(w http.ResponseWriter, r *http.Request) {
 		code := r.URL.Query().Get("code")
 		if status := h.guard.check(code, r.RemoteAddr); status != http.StatusOK {
 			http.Error(w, "join first", status)
 			return
 		}
-		q, err := encodeQR(joinLink(h.link, code))
+		q, err := encodeQR(joinLink(h.link(), code))
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
@@ -98,23 +95,40 @@ func newHub(link, code string) *hub {
 	return h
 }
 
-func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// Only answer to an IP address or localhost, and only to our own page, so
-	// that a website open in the same browser cannot talk to AllDrop.
-	scheme := "http://"
-	if r.TLS != nil {
-		scheme = "https://"
+func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.mux.ServeHTTP(w, r) }
+
+func servePage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(page)
+}
+
+// busy reports whether another device is online here.
+func (h *hub) busy() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, d := range h.devices {
+		if d.remote && d.events != nil {
+			return true
+		}
 	}
-	origin := r.Header.Get("Origin")
-	if !hostAllowed(r.Host) || origin != "" && origin != scheme+r.Host {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
+	return false
+}
+
+// close ends all pages' connections; they reconnect to the new host.
+func (h *hub) close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for token, d := range h.devices {
+		if d.events != nil {
+			close(d.events)
+			d.events = nil
+		}
+		if d.offline != nil {
+			d.offline.Stop()
+		}
+		delete(h.devices, token)
 	}
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Content-Security-Policy",
-		"default-src 'self'; img-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
-	h.mux.ServeHTTP(w, r)
 }
 
 func hostAllowed(host string) bool {
@@ -175,26 +189,26 @@ func (h *hub) serveJoin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "join refused", status)
 		return
 	}
+	h.admit(w, r)
+}
+
+func (h *hub) admit(w http.ResponseWriter, r *http.Request) {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if len(h.devices) >= maxDevices {
 		http.Error(w, "too many devices", http.StatusServiceUnavailable)
 		return
 	}
-	d := &device{id: newID(), token: newID()}
+	d := &device{id: newID(), token: newID(), remote: !net.ParseIP(ip).IsLoopback()}
 	d.offline = time.AfterFunc(forgetAfter, func() { h.forget(d) })
 	h.devices[d.token] = d
-	io.WriteString(w, d.token)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"token": d.token, "code": h.guard.code})
 }
 
 func (h *hub) serveEvents(w http.ResponseWriter, r *http.Request) {
-	name := strings.TrimSpace(printable(r.URL.Query().Get("name")))
-	if name == "" {
-		name = "Device"
-	}
-	if c := []rune(name); len(c) > 40 {
-		name = string(c[:40])
-	}
+	name := shortName(r.URL.Query().Get("name"))
 	events := make(chan []byte, 256)
 
 	h.mu.Lock()
@@ -211,7 +225,7 @@ func (h *hub) serveEvents(w http.ResponseWriter, r *http.Request) {
 		close(d.events) // the page reconnected before the old connection ended
 	}
 	d.name, d.events = name, events
-	h.send(d, "hello", map[string]string{"link": h.link})
+	h.send(d, "hello", map[string]string{"link": h.link()})
 	h.sendDevices()
 	h.mu.Unlock()
 
@@ -422,6 +436,17 @@ func cleanName(s string) string {
 	}, printable(s))
 	if s = strings.TrimSpace(s); strings.Trim(s, ".") == "" {
 		return "file"
+	}
+	return s
+}
+
+func shortName(s string) string {
+	s = strings.TrimSpace(printable(s))
+	if c := []rune(s); len(c) > 40 {
+		s = string(c[:40])
+	}
+	if s == "" {
+		return "Device"
 	}
 	return s
 }

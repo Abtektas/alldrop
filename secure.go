@@ -18,7 +18,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -52,20 +51,31 @@ type guard struct {
 	wrong map[string]int
 }
 
-// check returns the HTTP status for a join attempt.
-func (g *guard) check(code, remote string) int {
+func (g *guard) allowed(remote string) bool {
 	ip, _, _ := net.SplitHostPort(remote)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if time.Since(g.since) > time.Minute {
 		g.since, g.wrong = time.Now(), map[string]int{}
 	}
-	if g.wrong[ip] >= wrongPerMin {
+	return g.wrong[ip] < wrongPerMin
+}
+
+func (g *guard) failed(remote string) {
+	ip, _, _ := net.SplitHostPort(remote)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.wrong[ip]++
+}
+
+// check returns the HTTP status for a join attempt.
+func (g *guard) check(code, remote string) int {
+	if !g.allowed(remote) {
 		return http.StatusTooManyRequests
 	}
 	code = strings.ToUpper(strings.TrimSpace(code))
 	if subtle.ConstantTimeCompare([]byte(code), []byte(g.code)) != 1 {
-		g.wrong[ip]++
+		g.failed(remote)
 		return http.StatusUnauthorized
 	}
 	return http.StatusOK
@@ -74,15 +84,12 @@ func (g *guard) check(code, remote string) int {
 // loadCert returns this computer's certificate. It is kept between runs, so a
 // browser that has accepted it warns again only if it really changes.
 func loadCert() (tls.Certificate, error) {
-	path := ""
-	if dir, err := os.UserConfigDir(); err == nil {
-		path = filepath.Join(dir, "alldrop", "identity.pem")
-		if data, err := os.ReadFile(path); err == nil {
-			if c, err := tls.X509KeyPair(data, data); err == nil {
-				leaf, err := x509.ParseCertificate(c.Certificate[0])
-				if err == nil && time.Now().Before(leaf.NotAfter) {
-					return c, nil
-				}
+	path := configPath("identity.pem")
+	if data, err := os.ReadFile(path); err == nil {
+		if c, err := tls.X509KeyPair(data, data); err == nil {
+			leaf, err := x509.ParseCertificate(c.Certificate[0])
+			if err == nil && time.Now().Before(leaf.NotAfter) {
+				return c, nil
 			}
 		}
 	}
@@ -90,7 +97,7 @@ func loadCert() (tls.Certificate, error) {
 	if err != nil {
 		return tls.Certificate{}, err
 	}
-	if path != "" && os.MkdirAll(filepath.Dir(path), 0o700) == nil {
+	if path != "" {
 		// Failing to save is harmless: the next run makes a new certificate.
 		os.Remove(path)
 		os.WriteFile(path, data, 0o600)
@@ -200,39 +207,17 @@ func (l *splitListener) Accept() (net.Conn, error) {
 	}
 }
 
-// localOrRedirect serves this computer itself, whose traffic never leaves it,
-// and sends everyone else to HTTPS.
-func localOrRedirect(h http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-		if net.ParseIP(ip).IsLoopback() {
-			h.ServeHTTP(w, r)
-			return
-		}
-		if !hostAllowed(r.Host) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		http.Redirect(w, r, "https://"+r.Host+"/", http.StatusTemporaryRedirect)
-	})
-}
-
-// serve runs the hub until it fails. A nil certificate means plain HTTP.
-func serve(ln net.Listener, h http.Handler, cert *tls.Certificate) error {
-	server := func(h http.Handler) *http.Server {
-		return &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second,
-			IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10}
-	}
-	if cert == nil {
-		return server(h).Serve(ln)
+// serve runs until it fails.
+func serve(ln net.Listener, h http.Handler, cert tls.Certificate) error {
+	server := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10,
+		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
+		// HTTP/1.1 only: simpler, and no slower for a few large streams.
+		TLSNextProto: map[string]func(*http.Server, *tls.Conn, http.Handler){},
+		// Every browser's certificate warning would be logged as an error.
+		ErrorLog: log.New(io.Discard, "", 0),
 	}
 	secure, plain := split(ln)
-	go server(localOrRedirect(h)).Serve(plain)
-	s := server(h)
-	// Every browser's certificate warning would be logged as a handshake error.
-	s.ErrorLog = log.New(io.Discard, "", 0)
-	s.TLSConfig = &tls.Config{Certificates: []tls.Certificate{*cert}, MinVersion: tls.VersionTLS12}
-	// HTTP/1.1 only: simpler, and no slower for a few large streams.
-	s.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){}
-	return s.ServeTLS(secure, "", "")
+	go server.Serve(plain)
+	return server.ServeTLS(secure, "", "")
 }

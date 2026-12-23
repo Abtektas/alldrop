@@ -33,7 +33,10 @@ button, .button { font: inherit; font-weight: 600; min-height: 44px; padding: 8p
 .join img { width: 160px; height: 160px; border-radius: 4px }
 .join div { flex: 1; min-width: 200px }
 .join b { overflow-wrap: anywhere }
-#code { flex: 0 1 160px; letter-spacing: .15em; text-transform: uppercase }
+.code { flex: 0 1 160px; letter-spacing: .15em; text-transform: uppercase }
+.connect { margin-top: 12px }
+.connect p { margin: 0 }
+summary { cursor: pointer; padding: 8px 0 }
 #status { color: var(--bad); font-weight: 600 }
 </style>
 </head>
@@ -43,7 +46,7 @@ button, .button { font: inherit; font-weight: 600; min-height: 44px; padding: 8p
   <label>This device <input type="text" id="name" maxlength="40" autocomplete="off"></label>
   <form id="join" class="card" hidden>
     <b>Enter the code shown on the computer that runs AllDrop</b>
-    <div class="actions"><input type="text" id="code" aria-label="Code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="main">Join</button></div>
+    <div class="actions"><input type="text" id="code" class="code" aria-label="Code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="main">Join</button></div>
   </form>
   <p id="status" role="status" hidden></p>
 
@@ -52,15 +55,22 @@ button, .button { font: inherit; font-weight: 600; min-height: 44px; padding: 8p
 
   <h2>Send files to</h2>
   <div id="devices"></div>
-  <p id="empty" class="soft">No other devices yet. Open the link below on one.</p>
+  <p id="empty" class="soft">No other devices yet. Add one below.</p>
   <input type="file" id="picker" multiple hidden>
 
   <section id="outbox"></section>
 
-  <h2>Add a device</h2>
+  <h2>Add a computer</h2>
+  <div class="card">
+    <p>Start AllDrop on it, on the same network. The computers find each other. If it asks for a code, enter <b class="shown"></b>.</p>
+    <div id="found"></div>
+    <details id="manual" hidden><summary>It does not appear?</summary></details>
+  </div>
+
+  <h2>Add a phone or tablet</h2>
   <div class="card join">
     <img id="qr" alt="QR code to join">
-    <div><p>Connect it to the same network, then scan the code or open:</p><p><b id="link"></b></p><p>Code: <b id="shown"></b></p></div>
+    <div><p>Connect it to the same network, then scan the code or open:</p><p><b id="link"></b></p><p>Code: <b class="shown"></b></p></div>
   </div>
   </div>
 </main>
@@ -68,7 +78,7 @@ button, .button { font: inherit; font-weight: 600; min-height: 44px; padding: 8p
 "use strict";
 const $ = id => document.getElementById(id);
 const sent = new Map(), received = new Map();
-let source, target, token, code = "";
+let source, target, token, code = "", key = "";
 
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -99,9 +109,10 @@ let saved = "", given = "";
 const hash = new URLSearchParams(location.hash.slice(1));
 try { saved = localStorage.getItem("name") || ""; } catch {}
 given = hash.get("name") || "";
-// Keep the code for reloads of this tab, but not in the address bar.
-try { code = sessionStorage.getItem("code") || ""; } catch {}
+// Keep these for reloads of this tab, but not in the address bar.
+try { code = sessionStorage.getItem("code") || ""; key = sessionStorage.getItem("key") || ""; } catch {}
 code = hash.get("code") || code;
+key = hash.get("key") || key; // from the app: this is the owner's own page
 if (location.hash) history.replaceState(null, "", "/");
 $("name").value = saved || given || guess();
 $("name").onchange = () => {
@@ -117,29 +128,81 @@ function showRoom(joined) {
 }
 $("join").onsubmit = e => { e.preventDefault(); code = $("code").value; join(); };
 async function join() {
-  if (!code) return showRoom(false);
+  if (!code && !key) return showRoom(false);
   let r;
-  try { r = await fetch("/join", { method: "POST", body: code }); } catch {
+  try { r = await fetch("/join", { method: "POST", headers: { "X-Key": key }, body: code }); } catch {
     status("Connection lost. Check that AllDrop is still running. Reconnecting…");
-    return setTimeout(join, 3000);
+    return setTimeout(join, 1000);
   }
+  if (r.status === 502) return setTimeout(join, 1000); // the host left; a new one takes over
   if (!r.ok) {
-    code = "";
+    code = key = "";
     $("code").value = "";
-    try { sessionStorage.removeItem("code"); } catch {}
+    try { sessionStorage.clear(); } catch {}
     status(r.status === 429 ? "Too many wrong codes. Wait a minute, then try again."
       : r.status === 401 ? "That code is not right. Check it on the computer that runs AllDrop."
       : "Too many devices are connected. Try again in a few minutes.");
     return showRoom(false);
   }
-  token = await r.text();
-  code = code.trim().toUpperCase();
-  try { sessionStorage.setItem("code", code); } catch {}
-  $("shown").textContent = code;
+  ({ token, code } = await r.json());
+  try { sessionStorage.setItem(key ? "key" : "code", key || code); } catch {}
+  for (const e of document.querySelectorAll(".shown")) e.textContent = code;
   $("qr").src = "/qr.svg?code=" + code;
   showRoom(true);
   connect();
 }
+
+// On the owner's page: other computers on this network that need a code.
+const forms = new Map();
+function connectForm(label, addr) {
+  const f = el("form", "", "connect"), row = el("div", "", "actions"), result = el("p", "", "soft");
+  const c = el("input", "", "code"), b = el("button", "Connect", "main"), a = el("input");
+  for (const i of [a, c]) { i.type = "text"; i.required = true; i.autocomplete = "off"; i.spellcheck = false; }
+  c.maxLength = 6;
+  c.placeholder = "Code";
+  c.setAttribute("aria-label", "Code");
+  a.placeholder = "Address, such as 192.168.1.20";
+  a.setAttribute("aria-label", "Address");
+  a.value = addr;
+  if (!addr) row.append(a);
+  row.append(c, b);
+  result.setAttribute("role", "status");
+  f.append(el("p", label), row, result);
+  f.onsubmit = async e => {
+    e.preventDefault();
+    b.disabled = true;
+    result.textContent = "Connecting…";
+    let r = {};
+    try { r = await fetch("/local", { method: "POST", headers: { "X-Key": key }, body: JSON.stringify({ addr: a.value, code: c.value }) }); } catch {}
+    b.disabled = false;
+    c.value = "";
+    result.textContent = r.status === 204 ? "Connected. You will not need the code again."
+      : r.status === 401 ? "That code is not right. Codes change each time AllDrop starts."
+      : "No answer. Check that AllDrop runs there and that its firewall allows it.";
+  };
+  return f;
+}
+async function look() {
+  try {
+    const r = await fetch("/local", { headers: { "X-Key": key } });
+    if (r.ok) {
+      const list = await r.json();
+      for (const [addr, f] of forms) if (!list.some(p => p.addr === addr) && !f.contains(document.activeElement)) { f.remove(); forms.delete(addr); }
+      for (const p of list) if (!forms.has(p.addr)) {
+        const f = connectForm("Found " + p.name + ". Enter the code shown on it:", p.addr);
+        forms.set(p.addr, f);
+        $("found").append(f);
+      }
+    }
+  } catch {}
+  setTimeout(look, 2000);
+}
+if (key) {
+  $("manual").hidden = false;
+  $("manual").append(connectForm("Enter the address and code shown on that computer:", ""));
+  look();
+}
+
 function connect() {
   if (source) source.close();
   let opened = false;
@@ -150,11 +213,11 @@ function connect() {
     showDevices([]);
     status("Connection lost. Check that AllDrop is still running. Reconnecting…");
     if (source.readyState !== EventSource.CLOSED) return;
-    if (opened) setTimeout(connect, 1000);
+    if (opened) setTimeout(connect, 300);
     else {
       // The host restarted or forgot this page, so its old transfers are over.
       for (const m of [sent, received]) for (const t of [...m.values()]) t.gone();
-      setTimeout(join, 3000);
+      setTimeout(join, 300);
     }
   };
   on("hello", d => { $("link").textContent = d.link; });
@@ -255,6 +318,7 @@ function upload(d) {
 
 // Receiving: the browser downloads each file, one after another.
 function showOffer(d) {
+  document.title = "File from " + d.from + " – AllDrop";
   const ui = card($("inbox"), d.from + " wants to send you " + (d.files.length === 1 ? "a file" : d.files.length + " files"), d.files);
   let queue = [], busy = false, over = false;
   const done = new Set();
@@ -268,6 +332,7 @@ function showOffer(d) {
     location.href = "/get/" + d.id + "/" + i;
   };
   const save = button("Save", () => {
+    document.title = "AllDrop";
     queue = d.files.map((_, i) => i).filter(i => !done.has(i));
     save.disabled = true;
     next();
@@ -294,7 +359,7 @@ function showOffer(d) {
       close.onclick = remove;
     },
   });
-  function remove() { ui.c.remove(); received.delete(d.id); }
+  function remove() { document.title = "AllDrop"; ui.c.remove(); received.delete(d.id); }
 }
 join();
 </script>

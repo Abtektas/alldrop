@@ -3,13 +3,18 @@ package main
 import (
 	"net"
 	"strconv"
+	"strings"
 	"time"
 )
 
+// A search is "ALLDROP2? <id>". A host answers "ALLDROP2! <id> <name>".
 const (
-	searchMsg = "ALLDROP1?"
-	answerMsg = "ALLDROP1!"
+	searchMsg = "ALLDROP2? "
+	answerMsg = "ALLDROP2! "
+	maxPeers  = 20
 )
+
+type peer struct{ id, name, addr string }
 
 type iface struct{ ip, broadcast net.IP }
 
@@ -57,50 +62,55 @@ func localIPs() []string {
 	return ips
 }
 
-// findHost asks the network for a running AllDrop and returns its address.
-func findHost(port int, wait time.Duration) string {
+// findHosts asks the network for other computers that host.
+func findHosts(self string, port int, wait time.Duration) []peer {
 	c, err := net.ListenUDP("udp4", nil)
 	if err != nil {
-		return ""
+		return nil
 	}
 	defer c.Close()
-	targets := []net.IP{net.IPv4(127, 0, 0, 1)}
 	for _, i := range interfaces() {
-		targets = append(targets, i.broadcast)
-	}
-	for _, ip := range targets {
-		c.WriteToUDP([]byte(searchMsg), &net.UDPAddr{IP: ip, Port: port})
+		c.WriteToUDP([]byte(searchMsg+self), &net.UDPAddr{IP: i.broadcast, Port: port})
 	}
 	deadline := time.Now().Add(wait)
 	c.SetReadDeadline(deadline)
-	buf := make([]byte, 64)
-	for time.Now().Before(deadline) {
+	var found []peer
+	seen := map[string]bool{self: true}
+	buf := make([]byte, 512)
+	for time.Now().Before(deadline) && len(found) < maxPeers {
 		n, from, err := c.ReadFromUDP(buf)
 		if err != nil {
 			continue // Windows reports "port unreachable" here; keep waiting
 		}
-		if string(buf[:n]) == answerMsg {
-			return net.JoinHostPort(from.IP.String(), strconv.Itoa(port))
+		msg, ok := strings.CutPrefix(string(buf[:n]), answerMsg)
+		id, name, _ := strings.Cut(msg, " ")
+		if ok && !seen[id] {
+			seen[id] = true
+			found = append(found, peer{id, shortName(name), net.JoinHostPort(from.IP.String(), strconv.Itoa(port))})
 		}
 	}
-	return ""
+	return found
 }
 
-func answerSearches(port int) error {
-	c, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port})
+func (n *node) answerSearches() error {
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{Port: n.port})
 	if err != nil {
 		return err
 	}
 	go func() {
 		buf := make([]byte, 64)
 		for {
-			n, from, err := c.ReadFromUDP(buf)
+			k, from, err := c.ReadFromUDP(buf)
 			if err != nil {
 				time.Sleep(50 * time.Millisecond)
 				continue
 			}
-			if string(buf[:n]) == searchMsg {
-				c.WriteToUDP([]byte(answerMsg), from)
+			id, ok := strings.CutPrefix(string(buf[:k]), searchMsg)
+			n.mu.Lock()
+			hosting := n.hub != nil
+			n.mu.Unlock()
+			if ok && hosting && id != n.id {
+				c.WriteToUDP([]byte(answerMsg+n.id+" "+n.name), from)
 			}
 		}
 	}()

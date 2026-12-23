@@ -1,29 +1,27 @@
 // AllDrop: send files between any devices on the same network.
-// One computer runs this program; every device joins with a web browser.
+// Each computer runs this program; phones and tablets join with a web browser.
 package main
 
 import (
-	"crypto/tls"
-	"errors"
 	"flag"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
-	"syscall"
+	"strings"
 	"time"
 )
 
 var version = "dev"
 
 func main() {
-	port := flag.Int("port", 3737, "TCP and UDP port")
+	port := flag.Int("port", 3737, "TCP and UDP port; the same on every computer")
 	noOpen := flag.Bool("no-open", false, "do not open the web browser")
-	host := flag.Bool("host", false, "always host, even if AllDrop already runs on this network")
-	plain := flag.Bool("http", false, "do not encrypt; only for devices that refuse the certificate")
+	plain := flag.Bool("http", false, "serve phones without encryption; only for those that refuse the certificate")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if *showVersion {
@@ -31,72 +29,85 @@ func main() {
 		return
 	}
 
-	if !*host {
-		if addr := findHost(*port, time.Second); addr != "" {
-			link := "http://" + addr // the host redirects to HTTPS if it uses it
-			fmt.Println("AllDrop is already running on this network. Join it at", link)
-			fmt.Println("Enter the code shown on that computer, and only if you know whose it is.")
-			if !*noOpen {
-				openBrowser(link, "")
-			}
-			return
+	name, _ := os.Hostname()
+	name = shortName(strings.TrimSuffix(name, ".local"))
+	keys := openStore(configPath("keys.json"))
+	open := func() {
+		if !*noOpen {
+			openBrowser(*port, keys.Local, name)
 		}
 	}
-
 	ln, err := net.Listen("tcp", ":"+strconv.Itoa(*port))
 	if err != nil {
-		fatal(err, *port)
+		if runsHere(*port) {
+			fmt.Println("AllDrop is already running on this computer.")
+			open()
+			return
+		}
+		fail(fmt.Errorf("%w\nIf another program uses port %d, choose one with: alldrop -port %d", err, *port, *port+1))
 	}
-	// Discovery is a convenience: without it, devices can still use the link.
-	if err := answerSearches(*port); err != nil {
-		fmt.Fprintln(os.Stderr, "Warning: automatic discovery is off:", err)
+	cert, err := loadCert()
+	if err != nil {
+		fail(err)
 	}
 
-	ips := localIPs()
-	if len(ips) == 0 {
-		ips = []string{"127.0.0.1"}
-		fmt.Println("Warning: no network connection found.")
+	n := newNode(name, *port, *plain, cert, keys)
+	n.announced = n.describe
+	// Discovery is a convenience: without it, computers connect by address.
+	if err := n.answerSearches(); err != nil {
+		fmt.Fprintln(os.Stderr, "Warning: automatic discovery is off:", err)
 	}
-	scheme := "https://"
-	var cert *tls.Certificate
-	if *plain {
-		scheme = "http://"
-	} else {
-		c, err := loadCert()
-		if err != nil {
-			fatal(err, *port)
-		}
-		cert = &c
+	failed := make(chan error)
+	go func() { failed <- serve(ln, n, cert) }()
+
+	fmt.Println("AllDrop is running. Keep this window open. Press Ctrl+C to stop.")
+	n.step() // look for the others before showing the page
+	n.mu.Lock()
+	hosting := n.hub != nil
+	n.mu.Unlock()
+	if hosting {
+		n.describe("")
 	}
-	code := newCode()
-	link := scheme + net.JoinHostPort(ips[0], strconv.Itoa(*port))
-	fmt.Printf("\nAllDrop is running. On your other devices, scan this or open the link:\n\n  Link  %s\n  Code  %s\n\n", link, code)
+	open()
+	go n.run()
+	fail(<-failed)
+}
+
+// describe prints how other devices can join.
+func (n *node) describe(host string) {
+	if host != "" {
+		fmt.Printf("\nConnected to %s.\n", host)
+		return
+	}
+	n.mu.Lock()
+	code := n.hub.guard.code
+	n.mu.Unlock()
+	link := n.link()
+	fmt.Printf("\nAnother computer: start AllDrop on it. If it asks for a code, enter %s\n", code)
+	fmt.Printf("A phone: scan this, or open %s and enter the code.\n\n", link)
 	if q, err := encodeQR(joinLink(link, code)); err == nil {
 		fmt.Println(q.terminal())
 	}
-	for _, ip := range ips[1:] {
-		fmt.Printf("If that link does not work, try %s%s\n", scheme, net.JoinHostPort(ip, strconv.Itoa(*port)))
+	if n.plain {
+		fmt.Println("Warning: phones' files are NOT encrypted. Other people on this network could read them.")
+		return
 	}
-	if cert != nil {
-		fmt.Println("Browsers will warn once that the certificate is not known. To check it, compare its SHA-256:")
-		fmt.Println(" ", fingerprint(*cert))
-	} else {
-		fmt.Println("Warning: files are NOT encrypted. Other people on this network could read them.")
-	}
-	fmt.Println("Keep this window open. Press Ctrl+C to stop.")
-
-	if !*noOpen {
-		openBrowser("http://localhost:"+strconv.Itoa(*port), code)
-	}
-	fatal(serve(ln, newHub(link, code), cert), *port)
+	fmt.Println("The phone's browser warns once that the certificate is not known. To check it, compare its SHA-256:")
+	fmt.Println(" ", fingerprint(n.cert))
 }
 
-func fatal(err error, port int) {
-	if errors.Is(err, syscall.EADDRINUSE) {
-		fmt.Fprintf(os.Stderr, "Port %d is used by another program. Try: alldrop -port %d\n", port, port+1)
-	} else {
-		fmt.Fprintln(os.Stderr, "Error:", err)
+func runsHere(port int) bool {
+	c := http.Client{Timeout: 2 * time.Second}
+	r, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/ping", port))
+	if err != nil {
+		return false
 	}
+	r.Body.Close()
+	return r.Header.Get("Server") == "AllDrop"
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "Error:", err)
 	if runtime.GOOS == "windows" {
 		time.Sleep(10 * time.Second) // a double-clicked console closes at once otherwise
 	}
@@ -106,12 +117,9 @@ func fatal(err error, port int) {
 // joinLink puts the code after "#", a part that browsers never send anywhere.
 func joinLink(link, code string) string { return link + "/#code=" + code }
 
-// openBrowser passes the computer's name along so the page can show it.
-func openBrowser(link, code string) {
-	link = joinLink(link, code)
-	if name, err := os.Hostname(); err == nil {
-		link += "&name=" + url.QueryEscape(name)
-	}
+// openBrowser opens this computer's own page, which needs no code.
+func openBrowser(port int, key, name string) {
+	link := fmt.Sprintf("http://localhost:%d/#key=%s&name=%s", port, key, url.QueryEscape(name))
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":
