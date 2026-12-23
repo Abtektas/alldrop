@@ -29,16 +29,23 @@ import (
 // requests on to the host. If the host leaves, a member takes over.
 //
 // Computers prove to each other that they belong together. The first time, the
-// proof is the join code that the person types. The host then hands over its
+// proof is the pairing code that the person types. The host then hands over its
 // trust keys, and later meetings need no code. A proof is bound to the host's
 // TLS certificate, so nobody in the middle can pass it on.
+//
+// Phones and guests use another code. It lets them in until the host stops,
+// and never gives them the trust keys.
 
 const (
-	codeRounds = 1_000_000 // makes guessing a code from a captured proof slow
 	pledgeTime = 10 * time.Second
 	refuseTime = 30 * time.Second
+	ticketTime = 10 * time.Minute
 	maxKeys    = 32
+	sweepEvery = 4 // searches; about 15 seconds
 )
+
+// Makes finding a code from a captured proof slow. Tests use less.
+var codeRounds = 1_000_000
 
 var (
 	errRefused = errors.New("refused") // the other computer does not know us
@@ -53,15 +60,18 @@ type node struct {
 	cert      tls.Certificate
 	store     *store
 	announced func(host string) // called on a change of role; "" means this node
+	pairing   *pairing
+	tickets   map[string]time.Time // used ones, guarded by mu
 
 	mu        sync.Mutex
-	hub       *hub          // set while hosting
-	slowCode  func() []byte // the code, strengthened
-	member    *membership   // set while a member
-	switching bool          // asking another host to take us
-	pledge    time.Time     // until then we stay host, because someone joined
-	found     []peer        // hosts that need a code
+	hub       *hub        // set while hosting
+	member    *membership // set while a member
+	switching bool        // asking another host to take us
+	pledge    time.Time   // until then we stay host, because someone joined
+	found     []peer      // hosts that need a code
 	refused   map[string]time.Time
+	known     []peer // from the last search; used by step only
+	searches  int    // used by step only
 }
 
 type membership struct {
@@ -74,17 +84,16 @@ type membership struct {
 
 func newNode(name string, port int, plain bool, cert tls.Certificate, s *store) *node {
 	n := &node{id: newID(), name: name, port: port, plain: plain, cert: cert, store: s,
-		refused: map[string]time.Time{}, announced: func(string) {}}
+		refused: map[string]time.Time{}, tickets: map[string]time.Time{}, announced: func(string) {},
+		pairing: &pairing{print: sha256.Sum256(cert.Certificate[0])}}
 	n.host()
 	return n
 }
 
 // host makes this node the host. The caller holds n.mu, except in newNode.
 func (n *node) host() {
-	code := newCode()
 	n.member = nil
-	n.hub = newHub(n.link, code)
-	n.slowCode = sync.OnceValue(func() []byte { return strengthen(code, sha256.Sum256(n.cert.Certificate[0])) })
+	n.hub = newHub(n.link, newCode())
 }
 
 func (n *node) link() string {
@@ -140,26 +149,27 @@ func (n *node) servePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n.mu.Lock()
-	h, slow := n.hub, n.slowCode
+	h := n.hub
 	n.mu.Unlock()
 	if h == nil {
 		http.Error(w, "not a host", http.StatusConflict)
 		return
 	}
 
-	print := sha256.Sum256(n.cert.Certificate[0])
-	reply := pairReply{Name: n.name, Key: -1, Code: h.guard.code}
+	print := n.pairing.print
+	reply := pairReply{Name: n.name, Key: -1, Code: h.code}
+	var code *strongCode
 	if req.ByCode {
-		if !h.guard.allowed(r.RemoteAddr) {
+		if !n.pairing.guard.attempt(r.RemoteAddr) {
 			http.Error(w, "too many wrong codes", http.StatusTooManyRequests)
 			return
 		}
-		key := slow()
-		if sameProof(req.Proofs[0], prove(key, "member", print, req.Nonce)) {
-			reply.Key, reply.Proof = 0, prove(key, "host", print, req.Nonce)
-			reply.Keys = n.store.keys()
-		} else {
-			h.guard.failed(r.RemoteAddr)
+		for _, c := range n.pairing.codes() {
+			if sameProof(req.Proofs[0], prove(c.key(), "member", print, req.Nonce)) {
+				n.pairing.guard.right(r.RemoteAddr)
+				reply.Key, reply.Proof = 0, prove(c.key(), "host", print, req.Nonce)
+				reply.Keys, code = n.store.keys(), c
+			}
 		}
 	} else {
 		for _, k := range n.store.keys() {
@@ -184,6 +194,10 @@ func (n *node) servePair(w http.ResponseWriter, r *http.Request) {
 	n.mu.Unlock()
 	if !ok {
 		http.Error(w, "changing roles", http.StatusConflict)
+		return
+	}
+	if code != nil && !n.pairing.used(code) {
+		http.Error(w, "the code was just used", http.StatusUnauthorized)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -227,13 +241,13 @@ func (n *node) ask(addr, code string) (*membership, []string, error) {
 	}
 	print := sha256.Sum256(c.(*tls.Conn).ConnectionState().PeerCertificates[0].Raw)
 	c.Close()
-	if print == sha256.Sum256(n.cert.Certificate[0]) {
+	if print == n.pairing.print {
 		return nil, nil, errors.New("this is the same computer")
 	}
 
 	secrets := [][]byte{}
 	if code != "" {
-		secrets = append(secrets, strengthen(strings.ToUpper(strings.TrimSpace(code)), print))
+		secrets = append(secrets, strengthen(tidyCode(code), print))
 	} else {
 		for _, k := range n.store.keys() {
 			secrets = append(secrets, []byte(k))
@@ -305,6 +319,23 @@ func newMembership(addr string, print [32]byte) *membership {
 				p.Out.Host = addr
 				p.Out.Header.Del("Origin") // already checked here
 			},
+			// The page here comes from this computer. Whatever the host sends
+			// must not become a page or lead away.
+			ModifyResponse: func(r *http.Response) error {
+				if r.StatusCode >= 300 && r.StatusCode < 400 {
+					return errors.New("unexpected redirect")
+				}
+				r.Header.Del("Set-Cookie")
+				r.Header.Del("Refresh")
+				r.Header.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+				if strings.HasPrefix(r.Request.URL.Path, "/get/") && r.StatusCode == http.StatusOK {
+					r.Header.Set("Content-Type", "application/octet-stream")
+					if !strings.HasPrefix(r.Header.Get("Content-Disposition"), "attachment") {
+						r.Header.Set("Content-Disposition", "attachment")
+					}
+				}
+				return nil
+			},
 			ErrorLog: log.New(io.Discard, "", 0),
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 				http.Error(w, "the host does not answer", http.StatusBadGateway)
@@ -348,7 +379,12 @@ func (n *node) step() {
 	}
 
 	var found []peer
-	for _, p := range findHosts(n.id, n.port, time.Second) {
+	n.mu.Lock()
+	alone := n.hub != nil && !n.hub.busy()
+	n.mu.Unlock()
+	n.known = findHosts(n.id, n.port, time.Second, n.known, alone && n.searches%sweepEvery == 0)
+	n.searches++
+	for _, p := range n.known {
 		n.mu.Lock()
 		busy, wait := n.hub == nil || n.hub.busy(), time.Since(n.refused[p.id]) < refuseTime
 		n.mu.Unlock()
@@ -405,6 +441,18 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	n.mu.Unlock()
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 	local := net.ParseIP(ip).IsLoopback()
+	if r.Method == "POST" && !strings.HasPrefix(r.URL.Path, "/put/") {
+		// Only uploads may take long. Others must not hold a connection open.
+		rc := http.NewResponseController(w)
+		rc.SetReadDeadline(time.Now().Add(15 * time.Second))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxOffer))
+		if err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		rc.SetReadDeadline(time.Time{})
+		r.Body = io.NopCloser(bytes.NewReader(body))
+	}
 	switch {
 	case r.URL.Path == "/pair" && r.Method == "POST":
 		n.servePair(w, r)
@@ -444,21 +492,73 @@ func (n *node) fromOwner(r *http.Request) bool {
 	return hmac.Equal([]byte(r.Header.Get("X-Key")), []byte(n.store.Local))
 }
 
+// ticket makes a short-lived pass for the owner's browser. The program puts it
+// in the page's address, where the lasting key could be seen by other users of
+// this computer or stay in the browser's history.
+func (s *store) ticket() string { return s.sign(strconv.FormatInt(time.Now().UnixNano(), 16)) }
+
+func (s *store) sign(t string) string {
+	return t + "-" + prove([]byte(s.Local), "ticket", [32]byte{}, t)
+}
+
+// redeem accepts each ticket once.
+func (n *node) redeem(ticket string) bool {
+	t, _, _ := strings.Cut(ticket, "-")
+	ns, err := strconv.ParseInt(t, 16, 64)
+	age := time.Since(time.Unix(0, ns))
+	if err != nil || age < 0 || age > ticketTime || !sameProof(ticket, n.store.sign(t)) {
+		return false
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for k, used := range n.tickets {
+		if time.Since(used) > ticketTime {
+			delete(n.tickets, k)
+		}
+	}
+	_, used := n.tickets[t]
+	n.tickets[t] = time.Now()
+	return !used
+}
+
 // serveLocal tells the owner's page about other computers and connects to them.
 func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.Path == "/local/open" && r.Method == "POST" {
+		ticket, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 256))
+		if !n.redeem(string(ticket)) {
+			http.Error(w, "this link has expired", http.StatusForbidden)
+			return
+		}
+		io.WriteString(w, n.store.Local)
+		return
+	}
 	if !n.fromOwner(r) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 	if r.Method == "GET" {
+		type entry struct {
+			Name string `json:"name"`
+			Addr string `json:"addr"`
+		}
+		state := struct {
+			Host  string  `json:"host"` // set while a member
+			Code  string  `json:"code"` // set while hosting
+			Found []entry `json:"found"`
+		}{Found: []entry{}}
 		n.mu.Lock()
-		list := []map[string]string{}
+		if n.member != nil {
+			state.Host = n.member.name
+		} else {
+			state.Code = n.pairing.codes()[0].text
+		}
 		for _, p := range n.found {
-			list = append(list, map[string]string{"name": p.name, "addr": p.addr})
+			state.Found = append(state.Found, entry{p.name, p.addr})
 		}
 		n.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(list)
+		json.NewEncoder(w).Encode(state)
 		return
 	}
 	var req struct{ Addr, Code string }

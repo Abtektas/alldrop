@@ -33,9 +33,12 @@ func main() {
 	name = shortName(strings.TrimSuffix(name, ".local"))
 	keys := openStore(configPath("keys.json"))
 	open := func() {
-		if !*noOpen {
-			openBrowser(*port, keys.Local, name)
+		link := fmt.Sprintf("http://localhost:%d/#ticket=%s&name=%s", *port, keys.ticket(), url.QueryEscape(name))
+		if *noOpen {
+			fmt.Printf("\nThis computer's page (the link works once, for %d minutes):\n  %s\n", ticketTime/time.Minute, link)
+			return
 		}
+		openBrowser(link)
 	}
 	ln, err := net.Listen("tcp", ":"+strconv.Itoa(*port))
 	if err != nil {
@@ -62,12 +65,7 @@ func main() {
 
 	fmt.Println("AllDrop is running. Keep this window open. Press Ctrl+C to stop.")
 	n.step() // look for the others before showing the page
-	n.mu.Lock()
-	hosting := n.hub != nil
-	n.mu.Unlock()
-	if hosting {
-		n.describe("")
-	}
+	n.describe("")
 	open()
 	go n.run()
 	fail(<-failed)
@@ -80,11 +78,14 @@ func (n *node) describe(host string) {
 		return
 	}
 	n.mu.Lock()
-	code := n.hub.guard.code
+	h := n.hub
 	n.mu.Unlock()
-	link := n.link()
-	fmt.Printf("\nAnother computer: start AllDrop on it. If it asks for a code, enter %s\n", code)
-	fmt.Printf("A phone: scan this, or open %s and enter the code.\n\n", link)
+	if h == nil {
+		return // already a member
+	}
+	code, link := h.code, n.link()
+	fmt.Println("\nYour other computers: start AllDrop on them. The code they ask for is on this computer's page.")
+	fmt.Printf("A phone or guest: scan this, or open %s and enter the code.\n\n", link)
 	if q, err := encodeQR(joinLink(link, code)); err == nil {
 		fmt.Println(q.terminal())
 	}
@@ -117,9 +118,7 @@ func fail(err error) {
 // joinLink puts the code after "#", a part that browsers never send anywhere.
 func joinLink(link, code string) string { return link + "/#code=" + code }
 
-// openBrowser opens this computer's own page, which needs no code.
-func openBrowser(port int, key, name string) {
-	link := fmt.Sprintf("http://localhost:%d/#key=%s&name=%s", port, key, url.QueryEscape(name))
+func openBrowser(link string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":

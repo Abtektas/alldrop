@@ -17,6 +17,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"strings"
 	"sync"
@@ -27,7 +28,9 @@ import (
 const (
 	codeLetters  = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 	codeLength   = 6
-	wrongPerMin  = 10 // wrong codes allowed per address and minute
+	wrongPerMin  = 10  // wrong codes allowed per address and minute
+	wrongTotal   = 300 // the same for all addresses together
+	pairPeriod   = 10 * time.Minute
 	certValidity = 365 * 24 * time.Hour
 )
 
@@ -43,42 +46,139 @@ func newCode() string {
 	return string(b)
 }
 
-// guard checks join codes and slows down guessing.
+// guard slows down guessing. It counts an attempt before the answer is known,
+// so that many attempts at the same moment do not slip through.
 type guard struct {
-	code  string
 	mu    sync.Mutex
 	since time.Time
-	wrong map[string]int
+	total int
+	tries map[string]int
 }
 
-func (g *guard) allowed(remote string) bool {
-	ip, _, _ := net.SplitHostPort(remote)
+// attempt reports whether this address may try a code now.
+func (g *guard) attempt(remote string) bool {
+	who := guesser(remote)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if time.Since(g.since) > time.Minute {
-		g.since, g.wrong = time.Now(), map[string]int{}
+		g.since, g.total, g.tries = time.Now(), 0, map[string]int{}
 	}
-	return g.wrong[ip] < wrongPerMin
+	if g.tries[who] >= wrongPerMin || g.total >= wrongTotal {
+		return false
+	}
+	g.tries[who]++
+	g.total++
+	return true
 }
 
-func (g *guard) failed(remote string) {
-	ip, _, _ := net.SplitHostPort(remote)
+// right takes back an attempt that had the right code.
+func (g *guard) right(remote string) {
+	who := guesser(remote)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.wrong[ip]++
+	if g.tries[who] > 0 {
+		g.tries[who]--
+		g.total--
+	}
 }
 
-// check returns the HTTP status for a join attempt.
-func (g *guard) check(code, remote string) int {
-	if !g.allowed(remote) {
+// guesser groups IPv6 addresses by network, because one device can have
+// any number of them.
+func guesser(remote string) string {
+	a, err := netip.ParseAddrPort(remote)
+	if err != nil {
+		return remote
+	}
+	ip := a.Addr().Unmap().WithZone("")
+	if ip.Is6() {
+		p, _ := ip.Prefix(64)
+		return p.String()
+	}
+	return ip.String()
+}
+
+// check returns the HTTP status for an attempt to enter code where want is right.
+func (g *guard) check(code, want, remote string) int {
+	if !g.attempt(remote) {
 		return http.StatusTooManyRequests
 	}
-	code = strings.ToUpper(strings.TrimSpace(code))
-	if subtle.ConstantTimeCompare([]byte(code), []byte(g.code)) != 1 {
-		g.failed(remote)
+	if subtle.ConstantTimeCompare([]byte(tidyCode(code)), []byte(want)) != 1 {
 		return http.StatusUnauthorized
 	}
+	g.right(remote)
 	return http.StatusOK
+}
+
+func tidyCode(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
+
+// pairing holds the code that adds a computer for good. It is separate from
+// the code for phones and guests, works once, and is replaced regularly. That
+// leaves no time to find it out from a proof that a fake host has captured.
+type pairing struct {
+	guard guard
+	print [32]byte
+
+	mu        sync.Mutex
+	born      time.Time
+	now, last *strongCode
+}
+
+type strongCode struct {
+	text string
+	key  func() []byte
+}
+
+func (p *pairing) fresh() *strongCode {
+	text := newCode()
+	return &strongCode{text, sync.OnceValue(func() []byte { return strengthen(text, p.print) })}
+}
+
+// codes returns the current code and, if it is not too old, the one before.
+func (p *pairing) codes() []*strongCode {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if age := time.Since(p.born); age > pairPeriod {
+		if age > 2*pairPeriod {
+			p.now = nil
+		}
+		p.last, p.now, p.born = p.now, p.fresh(), time.Now()
+	}
+	if p.last == nil {
+		return []*strongCode{p.now}
+	}
+	return []*strongCode{p.now, p.last}
+}
+
+// used replaces the codes after one of them has worked. It reports false if
+// that has already happened.
+func (p *pairing) used(c *strongCode) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if c != p.now && c != p.last {
+		return false
+	}
+	p.last, p.now, p.born = nil, p.fresh(), time.Now()
+	return true
+}
+
+// nearby reports whether an address is on a local network. AllDrop does not
+// answer the internet, even on a computer that is reachable from there.
+func nearby(a net.Addr) bool {
+	ap, err := netip.ParseAddrPort(a.String())
+	if err != nil {
+		return false
+	}
+	ip := ap.Addr().Unmap().WithZone("")
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() {
+		return true
+	}
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.Contains(ip.AsSlice()) {
+			return true
+		}
+	}
+	return false
 }
 
 // loadCert returns this computer's certificate. It is kept between runs, so a
@@ -173,6 +273,10 @@ func split(ln net.Listener) (secure, plain *splitListener) {
 			if err != nil {
 				secure.err, plain.err = err, err
 				return
+			}
+			if !nearby(c.RemoteAddr()) {
+				c.Close()
+				continue
 			}
 			go func() {
 				p := peekedConn{c, bufio.NewReader(c)}

@@ -62,15 +62,29 @@ func localIPs() []string {
 	return ips
 }
 
-// findHosts asks the network for other computers that host.
-func findHosts(self string, port int, wait time.Duration) []peer {
+// findHosts asks the network for other computers that host. A broadcast is
+// enough for most networks. Strict firewalls drop its answers, though, because
+// they come from an address that was not asked. A sweep asks each of the 254
+// nearest addresses instead, and later searches ask the known ones again.
+func findHosts(self string, port int, wait time.Duration, known []peer, sweep bool) []peer {
 	c, err := net.ListenUDP("udp4", nil)
 	if err != nil {
 		return nil
 	}
 	defer c.Close()
+	for _, p := range known {
+		if a, err := net.ResolveUDPAddr("udp4", p.addr); err == nil {
+			c.WriteToUDP([]byte(searchMsg+self), a)
+		}
+	}
 	for _, i := range interfaces() {
 		c.WriteToUDP([]byte(searchMsg+self), &net.UDPAddr{IP: i.broadcast, Port: port})
+		for last := 1; sweep && last < 255; last++ {
+			ip := net.IPv4(i.ip[0], i.ip[1], i.ip[2], byte(last))
+			if !ip.Equal(i.ip) {
+				c.WriteToUDP([]byte(searchMsg+self), &net.UDPAddr{IP: ip, Port: port})
+			}
+		}
 	}
 	deadline := time.Now().Add(wait)
 	c.SetReadDeadline(deadline)
@@ -84,7 +98,7 @@ func findHosts(self string, port int, wait time.Duration) []peer {
 		}
 		msg, ok := strings.CutPrefix(string(buf[:n]), answerMsg)
 		id, name, _ := strings.Cut(msg, " ")
-		if ok && !seen[id] {
+		if ok && !seen[id] && nearby(from) {
 			seen[id] = true
 			found = append(found, peer{id, shortName(name), net.JoinHostPort(from.IP.String(), strconv.Itoa(port))})
 		}
@@ -109,7 +123,7 @@ func (n *node) answerSearches() error {
 			n.mu.Lock()
 			hosting := n.hub != nil
 			n.mu.Unlock()
-			if ok && hosting && id != n.id {
+			if ok && hosting && id != n.id && nearby(from) {
 				c.WriteToUDP([]byte(answerMsg+n.id+" "+n.name), from)
 			}
 		}

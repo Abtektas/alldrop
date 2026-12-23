@@ -60,17 +60,20 @@ summary { cursor: pointer; padding: 8px 0 }
 
   <section id="outbox"></section>
 
-  <h2>Add a computer</h2>
+  <section id="computers" hidden>
+  <h2>Add your computer</h2>
   <div class="card">
-    <p>Start AllDrop on it, on the same network. The computers find each other. If it asks for a code, enter <b class="shown"></b>.</p>
+    <p>Start AllDrop on it, on the same network. The computers find each other. The first time, enter the code there: <b id="pair"></b></p>
+    <p class="soft">It stays connected for good, so add only computers that you own.</p>
     <div id="found"></div>
     <details id="manual" hidden><summary>It does not appear?</summary></details>
   </div>
 
-  <h2>Add a phone or tablet</h2>
+  </section>
+  <h2>Add a phone or guest</h2>
   <div class="card join">
     <img id="qr" alt="QR code to join">
-    <div><p>Connect it to the same network, then scan the code or open:</p><p><b id="link"></b></p><p>Code: <b class="shown"></b></p></div>
+    <div><p>Connect it to the same network, then scan the code or open:</p><p><b id="link"></b></p><p>Guest code: <b id="shown"></b></p></div>
   </div>
   </div>
 </main>
@@ -112,7 +115,7 @@ given = hash.get("name") || "";
 // Keep these for reloads of this tab, but not in the address bar.
 try { code = sessionStorage.getItem("code") || ""; key = sessionStorage.getItem("key") || ""; } catch {}
 code = hash.get("code") || code;
-key = hash.get("key") || key; // from the app: this is the owner's own page
+const ticket = hash.get("ticket"); // from the app: this is the owner's own page
 if (location.hash) history.replaceState(null, "", "/");
 $("name").value = saved || given || guess();
 $("name").onchange = () => {
@@ -146,7 +149,7 @@ async function join() {
   }
   ({ token, code } = await r.json());
   try { sessionStorage.setItem(key ? "key" : "code", key || code); } catch {}
-  for (const e of document.querySelectorAll(".shown")) e.textContent = code;
+  $("shown").textContent = code;
   $("qr").src = "/qr.svg?code=" + code;
   showRoom(true);
   connect();
@@ -177,7 +180,7 @@ function connectForm(label, addr) {
     b.disabled = false;
     c.value = "";
     result.textContent = r.status === 204 ? "Connected. You will not need the code again."
-      : r.status === 401 ? "That code is not right. Codes change each time AllDrop starts."
+      : r.status === 401 ? "That code is not right. Codes change after each use and every few minutes."
       : "No answer. Check that AllDrop runs there and that its firewall allows it.";
   };
   return f;
@@ -186,10 +189,11 @@ async function look() {
   try {
     const r = await fetch("/local", { headers: { "X-Key": key } });
     if (r.ok) {
-      const list = await r.json();
+      const state = await r.json(), list = state.found;
+      $("pair").textContent = state.code || "the one shown on " + state.host;
       for (const [addr, f] of forms) if (!list.some(p => p.addr === addr) && !f.contains(document.activeElement)) { f.remove(); forms.delete(addr); }
       for (const p of list) if (!forms.has(p.addr)) {
-        const f = connectForm("Found " + p.name + ". Enter the code shown on it:", p.addr);
+        const f = connectForm("Found " + p.name + ". If it is yours, enter the code from its page, under “Add your computer”:", p.addr);
         forms.set(p.addr, f);
         $("found").append(f);
       }
@@ -197,8 +201,14 @@ async function look() {
   } catch {}
   setTimeout(look, 2000);
 }
-if (key) {
-  $("manual").hidden = false;
+async function begin() {
+  if (ticket) try {
+    const r = await fetch("/local/open", { method: "POST", body: ticket });
+    if (r.ok) key = await r.text();
+  } catch {}
+  join();
+  if (!key) return;
+  $("computers").hidden = $("manual").hidden = false;
   $("manual").append(connectForm("Enter the address and code shown on that computer:", ""));
   look();
 }
@@ -318,6 +328,7 @@ function upload(d) {
 
 // Receiving: the browser downloads each file, one after another.
 function showOffer(d) {
+  if (received.has(d.id)) return; // repeated after a reconnect
   document.title = "File from " + d.from + " – AllDrop";
   const ui = card($("inbox"), d.from + " wants to send you " + (d.files.length === 1 ? "a file" : d.files.length + " files"), d.files);
   let queue = [], busy = false, over = false;
@@ -361,7 +372,7 @@ function showOffer(d) {
   });
   function remove() { document.title = "AllDrop"; ui.c.remove(); received.delete(d.id); }
 }
-join();
+begin();
 </script>
 </body>
 </html>

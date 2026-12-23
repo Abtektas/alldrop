@@ -8,13 +8,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func init() { codeRounds = 1000 }
 
 func testLink() string { return "https://192.168.1.2:3737" }
 
@@ -191,22 +199,46 @@ func TestForeignSitesAreRefused(t *testing.T) {
 
 func TestJoinCode(t *testing.T) {
 	h := newHub(testLink, "ABC234")
-	try := func(code, ip string) int {
+	try := func(code, from string) int {
 		r, w := httptest.NewRequest("POST", "http://127.0.0.1/join", strings.NewReader(code)), httptest.NewRecorder()
-		r.RemoteAddr = ip + ":5000"
+		r.RemoteAddr = from
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
-	for i := 0; i < wrongPerMin; i++ {
-		if c := try("WRONG2", "10.0.0.9"); c != 401 {
-			t.Fatal("wrong code: ", c)
-		}
+	// All at once: a slow check must not let extra guesses through.
+	var wg sync.WaitGroup
+	var checked atomic.Int32
+	for range 100 {
+		wg.Go(func() {
+			if try("WRONG2", "10.0.0.9:5000") == 401 {
+				checked.Add(1)
+			}
+		})
 	}
-	if c := try("ABC234", "10.0.0.9"); c != 429 {
+	wg.Wait()
+	if n := checked.Load(); n != wrongPerMin {
+		t.Error("guesses checked: ", n)
+	}
+	if c := try("ABC234", "10.0.0.9:5000"); c != 429 {
 		t.Error("guessing is not limited: ", c)
 	}
-	if c := try("ABC234", "10.0.0.8"); c != 200 {
-		t.Error("a guesser locked out another device: ", c)
+	for range 50 {
+		if c := try("ABC234", "10.0.0.8:5000"); c != 200 {
+			t.Fatal("a guesser locked out another device, or right codes are counted: ", c)
+		}
+	}
+	// One device can have any number of IPv6 addresses in its network.
+	for i := range wrongPerMin {
+		try("WRONG2", fmt.Sprintf("[2001:db8::%x]:5000", i+1))
+	}
+	if c := try("WRONG2", "[2001:db8::ffff]:5000"); c != 429 {
+		t.Error("changing the IPv6 address allows more guesses: ", c)
+	}
+	for i := range wrongTotal {
+		try("WRONG2", fmt.Sprintf("10.1.%d.%d:5000", i/250, i%250))
+	}
+	if c := try("WRONG2", "10.2.0.1:5000"); c != 429 {
+		t.Error("many addresses together are not limited: ", c)
 	}
 	for _, req := range []*http.Request{
 		httptest.NewRequest("GET", "http://127.0.0.1/events?token="+newID(), nil),
@@ -224,7 +256,8 @@ func TestJoinCode(t *testing.T) {
 func TestNames(t *testing.T) {
 	for in, want := range map[string]string{
 		"photo_\u202egpj.exe": "photo_gpj.exe", `C:\a\b.txt`: "b.txt", "../../etc/passwd": "passwd",
-		"a\r\nb": "ab", "..": "file", "": "file", "naïve 日本.txt": "naïve 日本.txt",
+		strings.Repeat("x", 500) + ".jpeg": strings.Repeat("x", 80) + "_" + strings.Repeat("x", 14) + ".jpeg",
+		"a\r\nb":                           "ab", "..": "file", "": "file", "naïve 日本.txt": "naïve 日本.txt",
 	} {
 		if got := cleanName(in); got != want {
 			t.Errorf("cleanName(%q) = %q, want %q", in, got, want)
@@ -259,8 +292,15 @@ func TestComputers(t *testing.T) {
 	if err := b.join(addr, "WRONG2"); err != errRefused {
 		t.Fatal("a wrong code was accepted: ", err)
 	}
-	if err := b.join(addr, strings.ToLower(a.hub.guard.code)); err != nil {
+	if err := b.join(addr, a.hub.code); err != errRefused {
+		t.Fatal("the guest code gave lasting trust: ", err)
+	}
+	code := a.pairing.codes()[0].text
+	if err := b.join(addr, " "+strings.ToLower(code)); err != nil {
 		t.Fatal(err)
+	}
+	if err := testNode(t, "C").join(addr, code); err != errRefused {
+		t.Fatal("a code worked twice: ", err)
 	}
 	if b.hub != nil || b.member.name != "A" || !b.member.alive() {
 		t.Fatal("B is not a member")
@@ -277,7 +317,7 @@ func TestComputers(t *testing.T) {
 		b.ServeHTTP(w, r)
 		return w.Code, w.Body.String()
 	}
-	if c, body := page(b.store.Local); c != 200 || !strings.Contains(body, a.hub.guard.code) {
+	if c, body := page(b.store.Local); c != 200 || !strings.Contains(body, a.hub.code) {
 		t.Error("the owner's page could not join: ", c, body)
 	}
 	if c, _ := page("x"); c != 401 {
@@ -309,7 +349,7 @@ func TestManInTheMiddle(t *testing.T) {
 	}
 	defer ln.Close()
 	go serve(ln, relay.proxy, evil.cert)
-	for _, code := range []string{"", a.hub.guard.code} {
+	for _, code := range []string{"", a.pairing.codes()[0].text} {
 		if err := b.join(ln.Addr().String(), code); err != errRefused {
 			t.Errorf("code %q went through a relay: %v", code, err)
 		}
@@ -317,4 +357,164 @@ func TestManInTheMiddle(t *testing.T) {
 	if err := b.join(addr, ""); err != nil {
 		t.Error("the direct way fails: ", err)
 	}
+}
+
+func TestPairingCodeExpires(t *testing.T) {
+	p := &pairing{}
+	first := p.codes()[0]
+	p.born = p.born.Add(-pairPeriod - time.Second)
+	if c := p.codes(); len(c) != 2 || c[0] == first || c[1] != first {
+		t.Error("the last code should work a little longer, for someone who is typing it")
+	}
+	p.born = p.born.Add(-pairPeriod - time.Second)
+	for _, c := range p.codes() {
+		if c == first {
+			t.Error("an old code still works")
+		}
+	}
+	p.born = p.born.Add(-3 * pairPeriod)
+	if len(p.codes()) != 1 {
+		t.Error("a code from long ago still works")
+	}
+}
+
+func TestTicket(t *testing.T) {
+	n := testNode(t, "A")
+	open := func(ticket string) (int, string) {
+		r, w := httptest.NewRequest("POST", "http://localhost:3737/local/open", strings.NewReader(ticket)), httptest.NewRecorder()
+		r.RemoteAddr = "127.0.0.1:5000"
+		n.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	good := n.store.ticket()
+	if c, key := open(good); c != 200 || key != n.store.Local {
+		t.Fatal("a new ticket was refused: ", c)
+	}
+	old := n.store.sign(strconv.FormatInt(time.Now().Add(-ticketTime-time.Second).UnixNano(), 16))
+	future := n.store.sign(strconv.FormatInt(time.Now().Add(time.Hour).UnixNano(), 16))
+	for name, bad := range map[string]string{"used": good, "old": old, "future": future,
+		"empty": "", "changed": "0" + n.store.ticket(), "foreign": testNode(t, "B").store.ticket()} {
+		if c, _ := open(bad); c != 403 {
+			t.Errorf("%s ticket: %d", name, c)
+		}
+	}
+	r, w := httptest.NewRequest("GET", "http://localhost:3737/local", nil), httptest.NewRecorder()
+	r.RemoteAddr = "127.0.0.1:5000"
+	n.ServeHTTP(w, r)
+	if w.Code != 403 {
+		t.Error("another user of this computer can read the pairing code: ", w.Code)
+	}
+}
+
+func TestOnlyNearby(t *testing.T) {
+	for ip, want := range map[string]bool{"127.0.0.1": true, "192.168.1.9": true, "10.0.0.1": true, "::1": true,
+		"fe80::1": true, "fd00::1": true, "8.8.8.8": false, "2606:4700::1": false, "::ffff:8.8.8.8": false} {
+		if got := nearby(&net.TCPAddr{IP: net.ParseIP(ip), Port: 5000}); got != want {
+			t.Errorf("%s: %v", ip, got)
+		}
+	}
+}
+
+// A host that turns bad must not run scripts on a member's own page.
+func TestBadHost(t *testing.T) {
+	evil, b := testNode(t, "E"), testNode(t, "B")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/get/redirect/0" {
+			http.Redirect(w, r, "https://evil.example/", 302)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Set-Cookie", "a=b")
+		io.WriteString(w, "<script>alert(1)</script>")
+	}), evil.cert)
+	b.hub, b.member = nil, newMembership(ln.Addr().String(), evil.pairing.print)
+	get := func(path string) *httptest.ResponseRecorder {
+		r, w := httptest.NewRequest("GET", "http://localhost:3737"+path, nil), httptest.NewRecorder()
+		r.RemoteAddr = "127.0.0.1:5000"
+		b.ServeHTTP(w, r)
+		return w
+	}
+	h := get("/get/x/0").Header()
+	if h.Get("Content-Disposition") != "attachment" || h.Get("Content-Type") != "application/octet-stream" || h.Get("Set-Cookie") != "" {
+		t.Error("the host's page would open: ", h)
+	}
+	if h := get("/anything").Header(); !slices.Contains(h.Values("Content-Security-Policy"), "default-src 'none'; sandbox") {
+		t.Error("the host's page could run scripts: ", h)
+	}
+	if c := get("/get/redirect/0").Code; c != 502 {
+		t.Error("the host could lead away: ", c)
+	}
+	if w := get("/"); !strings.Contains(w.Body.String(), "<title>AllDrop") {
+		t.Error("the start page came from the host")
+	}
+}
+
+// A connection that breaks at the wrong moment must not lose an offer.
+func TestOfferIsRepeated(t *testing.T) {
+	_, to, id := setup(t, 1)
+	r, err := http.Get(to.base + "/events?token=" + to.token + "&name=B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	to.events = bufio.NewScanner(r.Body)
+	var again struct{ ID string }
+	to.wait("offer", &again)
+	if again.ID != id {
+		t.Error("another offer came: ", again.ID)
+	}
+}
+
+func TestDiscovery(t *testing.T) {
+	if len(interfaces()) == 0 || runtime.GOOS != "linux" {
+		t.Skip("no network to test on, or its firewall is unknown")
+	}
+	n := testNode(t, "Office PC")
+	c, err := net.ListenPacket("udp4", ":0") // a free port
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.port = c.LocalAddr().(*net.UDPAddr).Port
+	c.Close()
+	if err := n.answerSearches(); err != nil {
+		t.Fatal(err)
+	}
+	if p := findHosts("other", n.port, time.Second, nil, false); len(p) != 1 || p[0].id != n.id || p[0].name != "Office PC" {
+		t.Error("found: ", p)
+	}
+	if p := findHosts(n.id, n.port, 300*time.Millisecond, nil, true); len(p) != 0 {
+		t.Error("a computer found itself: ", p)
+	}
+}
+
+// The expected value was checked with a separate QR decoder.
+func TestQR(t *testing.T) {
+	q, err := encodeQR("https://192.168.1.20:3737/#code=ABC234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := fmt.Sprintf("%x", sha256.Sum256([]byte(q.svg())))[:16]; h != "bf6b2d592b7a4d21" {
+		t.Error("the QR code changed; check it with a decoder: ", h)
+	}
+	if _, err := encodeQR(strings.Repeat("x", 107)); err == nil {
+		t.Error("text that does not fit was accepted")
+	}
+}
+
+func FuzzNames(f *testing.F) {
+	f.Add("a/b\\c\u202e.txt")
+	f.Fuzz(func(t *testing.T, s string) {
+		n := cleanName(s)
+		if n == "" || n == "." || n == ".." || strings.ContainsAny(n, "/\\\r\n\"") || len([]rune(n)) > maxName {
+			t.Errorf("%q became %q", s, n)
+		}
+		if _, _, err := mime.ParseMediaType(disposition(n)); err != nil {
+			t.Errorf("%q: %v", n, err)
+		}
+	})
 }

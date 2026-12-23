@@ -25,6 +25,8 @@ const (
 	maxFiles    = 1000 // per transfer
 	maxOffers   = 20   // open transfers per sender
 	maxDevices  = 100
+	maxOffer    = 1 << 20          // bytes in the list of files
+	maxName     = 100              // characters in a file name
 	senderWait  = 30 * time.Second // how long a download waits for the sender
 	forgetAfter = 2 * time.Minute  // how long a device may be offline
 )
@@ -60,6 +62,7 @@ type pull struct {
 
 type hub struct {
 	mux       *http.ServeMux
+	code      string // for phones and guests
 	guard     guard
 	link      func() string
 	mu        sync.Mutex
@@ -69,16 +72,16 @@ type hub struct {
 }
 
 func newHub(link func() string, code string) *hub {
-	h := &hub{mux: http.NewServeMux(), link: link, guard: guard{code: code}, devices: map[string]*device{},
+	h := &hub{mux: http.NewServeMux(), link: link, code: code, devices: map[string]*device{},
 		transfers: map[string]*transfer{}, pulls: map[string]*pull{}}
 	h.mux.HandleFunc("GET /{$}", servePage)
 	h.mux.HandleFunc("GET /qr.svg", func(w http.ResponseWriter, r *http.Request) {
 		code := r.URL.Query().Get("code")
-		if status := h.guard.check(code, r.RemoteAddr); status != http.StatusOK {
+		if status := h.guard.check(code, h.code, r.RemoteAddr); status != http.StatusOK {
 			http.Error(w, "join first", status)
 			return
 		}
-		q, err := encodeQR(joinLink(h.link(), code))
+		q, err := encodeQR(joinLink(h.link(), h.code))
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
@@ -185,7 +188,7 @@ func (h *hub) serveJoin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad code", http.StatusBadRequest)
 		return
 	}
-	if status := h.guard.check(string(code), r.RemoteAddr); status != http.StatusOK {
+	if status := h.guard.check(string(code), h.code, r.RemoteAddr); status != http.StatusOK {
 		http.Error(w, "join refused", status)
 		return
 	}
@@ -204,7 +207,7 @@ func (h *hub) admit(w http.ResponseWriter, r *http.Request) {
 	d.offline = time.AfterFunc(forgetAfter, func() { h.forget(d) })
 	h.devices[d.token] = d
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"token": d.token, "code": h.guard.code})
+	json.NewEncoder(w).Encode(map[string]string{"token": d.token, "code": h.code})
 }
 
 func (h *hub) serveEvents(w http.ResponseWriter, r *http.Request) {
@@ -227,6 +230,12 @@ func (h *hub) serveEvents(w http.ResponseWriter, r *http.Request) {
 	d.name, d.events = name, events
 	h.send(d, "hello", map[string]string{"link": h.link()})
 	h.sendDevices()
+	// Repeat open offers: one may have been lost with the old connection.
+	for _, t := range h.transfers {
+		if t.to == d {
+			h.sendOffer(t)
+		}
+	}
 	h.mu.Unlock()
 
 	defer func() {
@@ -280,12 +289,16 @@ func (h *hub) forget(d *device) {
 	}
 }
 
+func (h *hub) sendOffer(t *transfer) bool {
+	return h.send(t.to, "offer", map[string]any{"id": t.id, "from": t.from.name, "files": t.files})
+}
+
 func (h *hub) serveOffer(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		To    string `json:"to"`
 		Files []file `json:"files"`
 	}
-	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req)
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxOffer)).Decode(&req)
 	if err != nil || len(req.Files) == 0 || len(req.Files) > maxFiles {
 		http.Error(w, "bad offer", http.StatusBadRequest)
 		return
@@ -320,7 +333,7 @@ func (h *hub) serveOffer(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		t := &transfer{newID(), from, d, req.Files}
-		if !h.send(d, "offer", map[string]any{"id": t.id, "from": from.name, "files": t.files}) {
+		if !h.sendOffer(t) {
 			break
 		}
 		h.transfers[t.id] = t
@@ -436,6 +449,9 @@ func cleanName(s string) string {
 	}, printable(s))
 	if s = strings.TrimSpace(s); strings.Trim(s, ".") == "" {
 		return "file"
+	}
+	if c := []rune(s); len(c) > maxName { // keep the end, which has the file type
+		s = string(c[:maxName-20]) + "_" + string(c[len(c)-19:])
 	}
 	return s
 }
