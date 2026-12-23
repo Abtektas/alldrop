@@ -10,7 +10,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -19,6 +21,9 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +36,7 @@ const (
 	wrongPerMin  = 10  // wrong codes allowed per address and minute
 	wrongTotal   = 300 // the same for all addresses together
 	pairPeriod   = 10 * time.Minute
+	exchangeTime = 30 * time.Second // between the two requests of a pairing
 	certValidity = 365 * 24 * time.Hour
 )
 
@@ -112,53 +118,162 @@ func (g *guard) check(code, want, remote string) int {
 func tidyCode(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
 
 // pairing holds the code that adds a computer for good. It is separate from
-// the code for phones and guests, works once, and is replaced regularly. That
-// leaves no time to find it out from a proof that a fake host has captured.
+// the code for phones and guests, works once, and is replaced regularly.
 type pairing struct {
 	guard guard
 	print [32]byte
 
 	mu        sync.Mutex
 	born      time.Time
-	now, last *strongCode
+	now, last string
+	open      map[string]exchange // by nonce; waiting for the member's proof
 }
 
-type strongCode struct {
-	text string
-	key  func() []byte
-}
-
-func (p *pairing) fresh() *strongCode {
-	text := newCode()
-	return &strongCode{text, sync.OnceValue(func() []byte { return strengthen(text, p.print) })}
+type exchange struct {
+	born   time.Time
+	proofs map[string]string // what the member must send, and the code it proves
 }
 
 // codes returns the current code and, if it is not too old, the one before.
-func (p *pairing) codes() []*strongCode {
+func (p *pairing) codes() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if age := time.Since(p.born); age > pairPeriod {
 		if age > 2*pairPeriod {
-			p.now = nil
+			p.now = ""
 		}
-		p.last, p.now, p.born = p.now, p.fresh(), time.Now()
+		p.last, p.now, p.born = p.now, newCode(), time.Now()
 	}
-	if p.last == nil {
-		return []*strongCode{p.now}
+	if p.last == "" {
+		return []string{p.now}
 	}
-	return []*strongCode{p.now, p.last}
+	return []string{p.now, p.last}
 }
 
 // used replaces the codes after one of them has worked. It reports false if
 // that has already happened.
-func (p *pairing) used(c *strongCode) bool {
+func (p *pairing) used(code string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if c != p.now && c != p.last {
+	if code != p.now && code != p.last {
 		return false
 	}
-	p.last, p.now, p.born = nil, p.fresh(), time.Now()
+	p.last, p.now, p.born = "", newCode(), time.Now()
 	return true
+}
+
+// offer answers a member's share. The caller has counted this as an attempt,
+// which also limits how many exchanges can be open.
+func (p *pairing) offer(nonce string, share []byte) ([]pairOffer, error) {
+	var offers []pairOffer
+	e := exchange{time.Now(), map[string]string{}}
+	for _, code := range p.codes() {
+		side, err := newCPace(code, pairContext(p.print), []byte(nonce))
+		if err != nil {
+			return nil, err
+		}
+		k, err := side.pairKey(share, nonce, share, side.share)
+		if err != nil {
+			return nil, err
+		}
+		offers = append(offers, pairOffer{side.share, prove(k, "host", p.print, nonce)})
+		e.proofs[prove(k, "member", p.print, nonce)] = code
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for n, old := range p.open {
+		if time.Since(old.born) > exchangeTime {
+			delete(p.open, n)
+		}
+	}
+	if _, taken := p.open[nonce]; taken {
+		return nil, errors.New("nonce used twice")
+	}
+	if p.open == nil {
+		p.open = map[string]exchange{}
+	}
+	p.open[nonce] = e
+	return offers, nil
+}
+
+// finish returns the code that the proof belongs to, or "". An exchange allows
+// one proof.
+func (p *pairing) finish(nonce, proof string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	e := p.open[nonce]
+	delete(p.open, nonce)
+	if time.Since(e.born) > exchangeTime {
+		return ""
+	}
+	for want, code := range e.proofs {
+		if sameProof(proof, want) {
+			return code
+		}
+	}
+	return ""
+}
+
+// fromSameUser reports whether a request from this computer comes from the user
+// who runs AllDrop. On Linux, all users can read the command line that starts
+// the browser, and so the ticket in it. The system's list of connections tells
+// who is really asking. Root is accepted: it can read everything anyway.
+func fromSameUser(r *http.Request) bool {
+	if runtime.GOOS != "linux" {
+		return true
+	}
+	local, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok {
+		return false
+	}
+	readable := false
+	for _, path := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		table, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		readable = true
+		if uid, ok := connectionUser(string(table), r.RemoteAddr, local.String()); ok {
+			return uid == os.Getuid() || uid == 0
+		}
+	}
+	// Where the system hides this list, it hides other users' programs too.
+	return !readable
+}
+
+// connectionUser finds who opened the connection between two addresses.
+func connectionUser(table, from, to string) (uid int, ok bool) {
+	a, errA := netip.ParseAddrPort(from)
+	b, errB := netip.ParseAddrPort(to)
+	if errA != nil || errB != nil {
+		return 0, false
+	}
+	for line := range strings.Lines(table) {
+		f := strings.Fields(line)
+		// 01 is an open connection. The list shows closed ones as root's.
+		if len(f) < 8 || f[3] != "01" || !sameAddr(f[1], a) || !sameAddr(f[2], b) {
+			continue
+		}
+		uid, err := strconv.Atoi(f[7])
+		return uid, err == nil
+	}
+	return 0, false
+}
+
+// sameAddr compares with an address such as "0100007F:0E99" (127.0.0.1:3737).
+// Each group of four bytes is reversed.
+func sameAddr(s string, want netip.AddrPort) bool {
+	ip, port, _ := strings.Cut(s, ":")
+	b, err := hex.DecodeString(ip)
+	p, errP := strconv.ParseUint(port, 16, 16)
+	if err != nil || errP != nil || len(b)%4 != 0 {
+		return false
+	}
+	for i := 0; i < len(b); i += 4 {
+		slices.Reverse(b[i : i+4])
+	}
+	got, ok := netip.AddrFromSlice(b)
+	return ok && got.Unmap() == want.Addr().Unmap().WithZone("") && uint16(p) == want.Port()
 }
 
 // nearby reports whether an address is on a local network. AllDrop does not
