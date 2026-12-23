@@ -1,0 +1,445 @@
+package main
+
+import (
+	"crypto/rand"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+)
+
+//go:embed index.html
+var page []byte
+
+const (
+	maxFiles    = 1000 // per transfer
+	maxOffers   = 20   // open transfers per sender
+	maxDevices  = 100
+	senderWait  = 30 * time.Second // how long a download waits for the sender
+	forgetAfter = 2 * time.Minute  // how long a device may be offline
+)
+
+// device is one open browser page. The token is its secret; the ID is public.
+type device struct {
+	id, name, token string
+	events          chan []byte // nil while offline
+	offline         *time.Timer
+}
+
+type file struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+type transfer struct {
+	id       string
+	from, to *device
+	files    []file
+}
+
+// pull joins one download (receiver) to one upload (sender).
+// Bytes go straight through; nothing is written to the host's disk.
+type pull struct {
+	from *device
+	size int64
+	body chan io.Reader
+	done chan error
+	gone chan struct{} // closed when the download ends
+}
+
+type hub struct {
+	mux       *http.ServeMux
+	guard     guard
+	link      string
+	mu        sync.Mutex
+	devices   map[string]*device // by token
+	transfers map[string]*transfer
+	pulls     map[string]*pull
+}
+
+func newHub(link, code string) *hub {
+	h := &hub{mux: http.NewServeMux(), link: link, guard: guard{code: code}, devices: map[string]*device{},
+		transfers: map[string]*transfer{}, pulls: map[string]*pull{}}
+	h.mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(page)
+	})
+	h.mux.HandleFunc("GET /qr.svg", func(w http.ResponseWriter, r *http.Request) {
+		code := r.URL.Query().Get("code")
+		if status := h.guard.check(code, r.RemoteAddr); status != http.StatusOK {
+			http.Error(w, "join first", status)
+			return
+		}
+		q, err := encodeQR(joinLink(h.link, code))
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		w.Header().Set("Content-Type", "image/svg+xml")
+		io.WriteString(w, q.svg())
+	})
+	h.mux.HandleFunc("POST /join", h.serveJoin)
+	h.mux.HandleFunc("GET /events", h.serveEvents)
+	h.mux.HandleFunc("POST /offer", h.serveOffer)
+	h.mux.HandleFunc("POST /decline", h.serveDecline)
+	h.mux.HandleFunc("GET /get/{transfer}/{file}", h.serveGet)
+	h.mux.HandleFunc("POST /put/{pull}", h.servePut)
+	return h
+}
+
+func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Only answer to an IP address or localhost, and only to our own page, so
+	// that a website open in the same browser cannot talk to AllDrop.
+	scheme := "http://"
+	if r.TLS != nil {
+		scheme = "https://"
+	}
+	origin := r.Header.Get("Origin")
+	if !hostAllowed(r.Host) || origin != "" && origin != scheme+r.Host {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy",
+		"default-src 'self'; img-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+	h.mux.ServeHTTP(w, r)
+}
+
+func hostAllowed(host string) bool {
+	if s, _, err := net.SplitHostPort(host); err == nil {
+		host = s
+	}
+	return host == "localhost" || net.ParseIP(strings.Trim(host, "[]")) != nil
+}
+
+func newID() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+// send queues an event for a device. The caller holds h.mu.
+func (h *hub) send(d *device, event string, data any) bool {
+	if d.events == nil {
+		return false
+	}
+	j, _ := json.Marshal(data)
+	select {
+	case d.events <- []byte("event: " + event + "\ndata: " + string(j) + "\n\n"):
+		return true
+	default:
+		return false
+	}
+}
+
+// sendDevices tells every page who is online. The caller holds h.mu.
+func (h *hub) sendDevices() {
+	type entry struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	for _, to := range h.devices {
+		list := []entry{}
+		for _, d := range h.devices {
+			if d != to && d.events != nil {
+				list = append(list, entry{d.id, d.name})
+			}
+		}
+		sort.Slice(list, func(a, b int) bool { return list[a].Name+list[a].ID < list[b].Name+list[b].ID })
+		h.send(to, "devices", list)
+	}
+}
+
+// serveJoin exchanges the join code for a token, the device's secret.
+func (h *hub) serveJoin(w http.ResponseWriter, r *http.Request) {
+	code, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64))
+	if err != nil {
+		http.Error(w, "bad code", http.StatusBadRequest)
+		return
+	}
+	if status := h.guard.check(string(code), r.RemoteAddr); status != http.StatusOK {
+		http.Error(w, "join refused", status)
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.devices) >= maxDevices {
+		http.Error(w, "too many devices", http.StatusServiceUnavailable)
+		return
+	}
+	d := &device{id: newID(), token: newID()}
+	d.offline = time.AfterFunc(forgetAfter, func() { h.forget(d) })
+	h.devices[d.token] = d
+	io.WriteString(w, d.token)
+}
+
+func (h *hub) serveEvents(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimSpace(printable(r.URL.Query().Get("name")))
+	if name == "" {
+		name = "Device"
+	}
+	if c := []rune(name); len(c) > 40 {
+		name = string(c[:40])
+	}
+	events := make(chan []byte, 256)
+
+	h.mu.Lock()
+	d := h.devices[r.URL.Query().Get("token")]
+	if d == nil {
+		h.mu.Unlock()
+		http.Error(w, "unknown device", http.StatusForbidden)
+		return
+	}
+	if d.offline != nil {
+		d.offline.Stop()
+	}
+	if d.events != nil {
+		close(d.events) // the page reconnected before the old connection ended
+	}
+	d.name, d.events = name, events
+	h.send(d, "hello", map[string]string{"link": h.link})
+	h.sendDevices()
+	h.mu.Unlock()
+
+	defer func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if d.events != events {
+			return
+		}
+		d.events = nil
+		d.offline = time.AfterFunc(forgetAfter, func() { h.forget(d) })
+		h.sendDevices()
+	}()
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	rc := http.NewResponseController(w)
+	beat := time.NewTicker(10 * time.Second)
+	defer beat.Stop()
+	for {
+		msg := []byte(": keep-alive\n\n")
+		select {
+		case m, ok := <-events:
+			if !ok {
+				return
+			}
+			msg = m
+		case <-beat.C:
+		case <-r.Context().Done():
+			return
+		}
+		rc.SetWriteDeadline(time.Now().Add(20 * time.Second))
+		if _, err := w.Write(msg); err != nil || rc.Flush() != nil {
+			return
+		}
+	}
+}
+
+func (h *hub) forget(d *device) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if d.events != nil {
+		return
+	}
+	delete(h.devices, d.token)
+	for id, t := range h.transfers {
+		if t.from == d || t.to == d {
+			delete(h.transfers, id)
+			h.send(t.from, "gone", id)
+			h.send(t.to, "gone", id)
+		}
+	}
+}
+
+func (h *hub) serveOffer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		To    string `json:"to"`
+		Files []file `json:"files"`
+	}
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req)
+	if err != nil || len(req.Files) == 0 || len(req.Files) > maxFiles {
+		http.Error(w, "bad offer", http.StatusBadRequest)
+		return
+	}
+	for i := range req.Files {
+		f := &req.Files[i]
+		f.Name = cleanName(f.Name)
+		if f.Size < 0 {
+			http.Error(w, "bad size", http.StatusBadRequest)
+			return
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	from := h.devices[r.Header.Get("X-Token")]
+	if from == nil {
+		http.Error(w, "unknown device", http.StatusForbidden)
+		return
+	}
+	open := 0
+	for _, t := range h.transfers {
+		if t.from == from {
+			open++
+		}
+	}
+	if open >= maxOffers {
+		http.Error(w, "too many open transfers", http.StatusTooManyRequests)
+		return
+	}
+	for _, d := range h.devices {
+		if d.id != req.To || d == from {
+			continue
+		}
+		t := &transfer{newID(), from, d, req.Files}
+		if !h.send(d, "offer", map[string]any{"id": t.id, "from": from.name, "files": t.files}) {
+			break
+		}
+		h.transfers[t.id] = t
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"id": t.id})
+		return
+	}
+	http.Error(w, "device is offline", http.StatusNotFound)
+}
+
+// serveDecline ends a transfer for both sides. Either side may call it.
+func (h *hub) serveDecline(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	d, t := h.devices[r.Header.Get("X-Token")], h.transfers[id]
+	if d == nil || t == nil || t.from != d && t.to != d {
+		http.Error(w, "unknown transfer", http.StatusNotFound)
+		return
+	}
+	delete(h.transfers, id)
+	h.send(t.from, "gone", id)
+	h.send(t.to, "gone", id)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// serveGet streams one file to the receiver. The page navigates here, so
+// failures answer "no content", which keeps the page open; it learns the
+// result from the "saved" event.
+func (h *hub) serveGet(w http.ResponseWriter, r *http.Request) {
+	index, err := strconv.Atoi(r.PathValue("file"))
+	pullID := newID()
+	h.mu.Lock()
+	t := h.transfers[r.PathValue("transfer")]
+	if err != nil || t == nil || index < 0 || index >= len(t.files) {
+		h.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	f := t.files[index]
+	p := &pull{t.from, f.Size, make(chan io.Reader), make(chan error, 1), make(chan struct{})}
+	h.pulls[pullID] = p
+	online := h.send(t.from, "pull", map[string]any{"pull": pullID, "id": t.id, "file": index})
+	h.mu.Unlock()
+
+	ok := false
+	defer func() {
+		h.mu.Lock()
+		delete(h.pulls, pullID)
+		h.send(t.to, "saved", map[string]any{"id": t.id, "file": index, "ok": ok})
+		h.mu.Unlock()
+		close(p.gone)
+	}()
+	if !online {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	var body io.Reader
+	select {
+	case body = <-p.body:
+	case <-time.After(senderWait):
+		w.WriteHeader(http.StatusNoContent)
+		return
+	case <-r.Context().Done():
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", strconv.FormatInt(f.Size, 10))
+	w.Header().Set("Content-Disposition", disposition(f.Name))
+	w.Header().Set("Cache-Control", "no-store")
+	_, err = io.CopyN(w, body, f.Size)
+	p.done <- err
+	if err != nil {
+		// Cut the connection so the browser reports a failed download
+		// instead of keeping half a file.
+		panic(http.ErrAbortHandler)
+	}
+	ok = true
+}
+
+func (h *hub) servePut(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	p := h.pulls[r.PathValue("pull")]
+	if p == nil || p.from.token != r.Header.Get("X-Token") || r.ContentLength != p.size {
+		h.mu.Unlock()
+		http.Error(w, "unknown upload", http.StatusNotFound)
+		return
+	}
+	h.mu.Unlock()
+	select {
+	case p.body <- r.Body:
+	case <-p.gone:
+		http.Error(w, "the receiver left", http.StatusGone)
+		return
+	}
+	// r.Body is only valid until this handler returns, so wait for the copy.
+	if err := <-p.done; err != nil {
+		http.Error(w, "transfer interrupted", http.StatusBadGateway)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// cleanName removes folders and characters that are unsafe in file names.
+func cleanName(s string) string {
+	s = s[strings.LastIndexAny(s, `/\`)+1:]
+	s = strings.Map(func(c rune) rune {
+		if strings.ContainsRune(`<>:"|?*`, c) {
+			return '_'
+		}
+		return c
+	}, printable(s))
+	if s = strings.TrimSpace(s); strings.Trim(s, ".") == "" {
+		return "file"
+	}
+	return s
+}
+
+// printable drops control and invisible characters. Some of those can reverse
+// text, which would let "photo_gpj.exe" be shown as "photo_exe.jpg".
+func printable(s string) string {
+	return strings.Map(func(c rune) rune {
+		if unicode.Is(unicode.C, c) {
+			return -1
+		}
+		return c
+	}, strings.ToValidUTF8(s, "_"))
+}
+
+func disposition(name string) string {
+	if v := mime.FormatMediaType("attachment", map[string]string{"filename": name}); v != "" {
+		return v
+	}
+	return "attachment; filename*=utf-8''" + url.PathEscape(name)
+}

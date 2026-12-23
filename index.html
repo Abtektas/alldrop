@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>AllDrop</title>
+<style>
+:root { color-scheme: light dark; --bg: #f4f6f5; --card: #fff; --text: #17211d; --soft: #5c6b64; --line: #d5ddd9; --accent: #0b6e4f; --on: #fff; --bad: #b3261e }
+@media (prefers-color-scheme: dark) { :root { --bg: #111715; --card: #1b2320; --text: #e8eeeb; --soft: #9dada6; --line: #33403a; --accent: #5fd0a5; --on: #08261b; --bad: #ff9a90 } }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif }
+main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px }
+h1 { font-size: 24px; margin: 0 }
+h2 { font-size: 16px; margin: 32px 0 8px }
+p { margin: 8px 0 }
+.soft { color: var(--soft) }
+label { display: flex; align-items: center; gap: 8px; margin-top: 12px }
+input[type=text] { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px }
+button, .button { font: inherit; font-weight: 600; min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer }
+.main { background: var(--accent); border-color: var(--accent); color: var(--on) }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.device { display: block; width: 100%; text-align: left; margin-top: 8px; padding: 16px; overflow-wrap: anywhere }
+.device small { display: block; font-weight: 400; color: var(--soft) }
+.device.over { border-color: var(--accent); outline: 2px solid var(--accent) }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-top: 8px }
+.row { display: flex; align-items: center; gap: 12px; padding: 6px 0 }
+.row > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.row .soft { white-space: nowrap; font-variant-numeric: tabular-nums }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
+.join { display: flex; flex-wrap: wrap; gap: 16px; align-items: center }
+.join img { width: 160px; height: 160px; border-radius: 4px }
+.join div { flex: 1; min-width: 200px }
+.join b { overflow-wrap: anywhere }
+#code { flex: 0 1 160px; letter-spacing: .15em; text-transform: uppercase }
+#status { color: var(--bad); font-weight: 600 }
+</style>
+</head>
+<body>
+<main>
+  <h1>AllDrop</h1>
+  <label>This device <input type="text" id="name" maxlength="40" autocomplete="off"></label>
+  <form id="join" class="card" hidden>
+    <b>Enter the code shown on the computer that runs AllDrop</b>
+    <div class="actions"><input type="text" id="code" aria-label="Code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="main">Join</button></div>
+  </form>
+  <p id="status" role="status" hidden></p>
+
+  <div id="room" hidden>
+  <section id="inbox" aria-live="polite"></section>
+
+  <h2>Send files to</h2>
+  <div id="devices"></div>
+  <p id="empty" class="soft">No other devices yet. Open the link below on one.</p>
+  <input type="file" id="picker" multiple hidden>
+
+  <section id="outbox"></section>
+
+  <h2>Add a device</h2>
+  <div class="card join">
+    <img id="qr" alt="QR code to join">
+    <div><p>Connect it to the same network, then scan the code or open:</p><p><b id="link"></b></p><p>Code: <b id="shown"></b></p></div>
+  </div>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const sent = new Map(), received = new Map();
+let source, target, token, code = "";
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function size(n) {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (n >= 1000 && i < 4) { n /= 1000; i++; }
+  return (i && n < 100 ? n.toFixed(1) : Math.round(n)) + " " + units[i];
+}
+function status(text) { $("status").textContent = text; $("status").hidden = !text; }
+function post(path, body) { return fetch(path, { method: "POST", headers: { "X-Token": token }, body }); }
+
+// Device name: saved name, then the computer name from the app, then a guess.
+function guess() {
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return "iPhone";
+  if (/iPad/.test(ua) || /Mac/.test(ua) && navigator.maxTouchPoints > 1) return "iPad";
+  if (/Android/.test(ua)) return "Android device";
+  if (/Windows/.test(ua)) return "Windows computer";
+  if (/Mac/.test(ua)) return "Mac";
+  return /Linux|CrOS/.test(ua) ? "Linux computer" : "Device";
+}
+let saved = "", given = "";
+const hash = new URLSearchParams(location.hash.slice(1));
+try { saved = localStorage.getItem("name") || ""; } catch {}
+given = hash.get("name") || "";
+// Keep the code for reloads of this tab, but not in the address bar.
+try { code = sessionStorage.getItem("code") || ""; } catch {}
+code = hash.get("code") || code;
+if (location.hash) history.replaceState(null, "", "/");
+$("name").value = saved || given || guess();
+$("name").onchange = () => {
+  $("name").value = $("name").value.trim() || guess();
+  try { localStorage.setItem("name", $("name").value); } catch {}
+  if (token) connect();
+};
+
+function showRoom(joined) {
+  $("room").hidden = !joined;
+  $("join").hidden = joined;
+  if (!joined) $("code").focus();
+}
+$("join").onsubmit = e => { e.preventDefault(); code = $("code").value; join(); };
+async function join() {
+  if (!code) return showRoom(false);
+  let r;
+  try { r = await fetch("/join", { method: "POST", body: code }); } catch {
+    status("Connection lost. Check that AllDrop is still running. Reconnecting…");
+    return setTimeout(join, 3000);
+  }
+  if (!r.ok) {
+    code = "";
+    $("code").value = "";
+    try { sessionStorage.removeItem("code"); } catch {}
+    status(r.status === 429 ? "Too many wrong codes. Wait a minute, then try again."
+      : r.status === 401 ? "That code is not right. Check it on the computer that runs AllDrop."
+      : "Too many devices are connected. Try again in a few minutes.");
+    return showRoom(false);
+  }
+  token = await r.text();
+  code = code.trim().toUpperCase();
+  try { sessionStorage.setItem("code", code); } catch {}
+  $("shown").textContent = code;
+  $("qr").src = "/qr.svg?code=" + code;
+  showRoom(true);
+  connect();
+}
+function connect() {
+  if (source) source.close();
+  let opened = false;
+  source = new EventSource("/events?token=" + token + "&name=" + encodeURIComponent($("name").value));
+  const on = (type, fn) => source.addEventListener(type, e => fn(JSON.parse(e.data)));
+  source.onopen = () => { opened = true; status(""); };
+  source.onerror = () => {
+    showDevices([]);
+    status("Connection lost. Check that AllDrop is still running. Reconnecting…");
+    if (source.readyState !== EventSource.CLOSED) return;
+    if (opened) setTimeout(connect, 1000);
+    else {
+      // The host restarted or forgot this page, so its old transfers are over.
+      for (const m of [sent, received]) for (const t of [...m.values()]) t.gone();
+      setTimeout(join, 3000);
+    }
+  };
+  on("hello", d => { $("link").textContent = d.link; });
+  on("devices", showDevices);
+  on("offer", showOffer);
+  on("pull", upload);
+  on("saved", d => received.get(d.id)?.finished(d.file, d.ok));
+  on("gone", id => { received.get(id)?.gone(); sent.get(id)?.gone(); });
+}
+
+function showDevices(list) {
+  $("empty").hidden = list.length > 0;
+  $("devices").replaceChildren(...list.map(d => {
+    const b = el("button", d.name, "device");
+    b.type = "button";
+    b.append(el("small", "Choose files, or drop them here"));
+    b.onclick = () => { target = d; $("picker").value = ""; $("picker").click(); };
+    b.ondragover = e => { e.preventDefault(); b.classList.add("over"); };
+    b.ondragleave = () => b.classList.remove("over");
+    b.ondrop = e => { e.preventDefault(); b.classList.remove("over"); offer(d, dropped(e.dataTransfer)); };
+    return b;
+  }));
+}
+// Folders cannot be sent; leave them out of a drop.
+function dropped(data) {
+  return [...data.items].filter(i => i.kind === "file" && !i.webkitGetAsEntry?.()?.isDirectory).map(i => i.getAsFile());
+}
+// Missing a device with a drop must not open the file in place of this page.
+for (const type of ["dragover", "drop"]) addEventListener(type, e => e.preventDefault());
+$("picker").onchange = () => offer(target, [...$("picker").files]);
+
+function card(box, title, files) {
+  const c = el("div", "", "card"), rows = [];
+  c.append(el("b", title));
+  for (const f of files) {
+    const row = el("div", "", "row"), state = el("span", size(f.size), "soft");
+    row.append(el("span", f.name), state);
+    c.append(row);
+    rows.push({ row, state });
+  }
+  const actions = el("div", "", "actions");
+  c.append(actions);
+  box.prepend(c);
+  return { c, rows, actions };
+}
+function button(text, fn, cls) {
+  const b = el("button", text, cls);
+  b.type = "button";
+  b.onclick = fn;
+  return b;
+}
+
+// Sending: offer the files, then upload each one when the receiver asks for it.
+async function offer(to, files) {
+  if (!files.length) return status("Choose one or more files. Folders cannot be sent; zip them first.");
+  let id;
+  try {
+    const r = await post("/offer", JSON.stringify({ to: to.id, files: files.map(f => ({ name: f.name, size: f.size })) }));
+    if (!r.ok) throw 0;
+    id = (await r.json()).id;
+  } catch {
+    return status("Could not reach " + to.name + ". Check that its AllDrop page is open.");
+  }
+  status("");
+  const ui = card($("outbox"), "To " + to.name, files), done = new Set();
+  const note = el("p", "Waiting for " + to.name + " to accept. Keep this page open.", "soft");
+  ui.c.insertBefore(note, ui.actions);
+  const cancel = button("Cancel", () => post("/decline?id=" + id));
+  ui.actions.append(cancel);
+  sent.set(id, {
+    files, rows: ui.rows,
+    started() { note.textContent = "Sending. Keep this page open."; },
+    finished(i) {
+      done.add(i);
+      if (done.size < files.length) return;
+      note.textContent = "All files sent.";
+      cancel.textContent = "Close";
+    },
+    gone() {
+      note.textContent = done.size === files.length ? "All files sent." : "Transfer ended.";
+      cancel.textContent = "Remove";
+      cancel.onclick = () => { ui.c.remove(); sent.delete(id); };
+    },
+  });
+}
+function upload(d) {
+  const s = sent.get(d.id);
+  if (!s) return;
+  const f = s.files[d.file], state = s.rows[d.file].state, x = new XMLHttpRequest();
+  s.started();
+  x.open("POST", "/put/" + d.pull);
+  x.setRequestHeader("X-Token", token);
+  x.upload.onprogress = e => { state.textContent = (e.total ? Math.floor(e.loaded / e.total * 100) : 100) + "%"; };
+  x.onload = () => { if (x.status === 204) { state.textContent = "Sent"; s.finished(d.file); } else state.textContent = "Interrupted"; };
+  x.onerror = () => { state.textContent = "Interrupted"; };
+  x.send(f);
+}
+
+// Receiving: the browser downloads each file, one after another.
+function showOffer(d) {
+  const ui = card($("inbox"), d.from + " wants to send you " + (d.files.length === 1 ? "a file" : d.files.length + " files"), d.files);
+  let queue = [], busy = false, over = false;
+  const done = new Set();
+  const next = () => {
+    if (busy || over || !queue.length) return;
+    busy = true;
+    const i = queue.shift();
+    ui.rows[i].state.textContent = "Saving…";
+    // Not a link with "download": Chrome cancels those when the certificate was
+    // accepted by hand. The reply is an attachment, so this page stays open.
+    location.href = "/get/" + d.id + "/" + i;
+  };
+  const save = button("Save", () => {
+    queue = d.files.map((_, i) => i).filter(i => !done.has(i));
+    save.disabled = true;
+    next();
+  }, "main");
+  const close = button("Decline", () => post("/decline?id=" + d.id));
+  ui.actions.append(save, close);
+  received.set(d.id, {
+    finished(i, ok) {
+      busy = false;
+      ui.rows[i].state.textContent = ok ? "Saved" : "Interrupted";
+      if (ok) done.add(i);
+      if (queue.length) return next();
+      save.disabled = false;
+      if (done.size === d.files.length) { save.remove(); close.textContent = "Close"; }
+      else save.textContent = "Try again";
+    },
+    gone() {
+      if (over) return;
+      over = true;
+      if (done.size === d.files.length) return remove();
+      save.remove();
+      ui.c.append(el("p", "Transfer ended.", "soft"));
+      close.textContent = "Remove";
+      close.onclick = remove;
+    },
+  });
+  function remove() { ui.c.remove(); received.delete(d.id); }
+}
+join();
+</script>
+</body>
+</html>
