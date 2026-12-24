@@ -64,11 +64,47 @@ Requires Windows 10, macOS 13 or Linux kernel 3.2, or newer.
 - Someone on your network who wants to disturb. They can see that AllDrop runs and what your computer is called, and they could slow it down or block it.
 - With `-http`, anyone on the network can read what phones and guests send and receive. Your computers stay encrypted among themselves.
 
-The code has automated tests, but no independent security audit.
+There has been no independent security audit; see [project status](#project-status).
 
 **To make a computer forget the others,** delete the `alldrop` folder in its user configuration folder: `%AppData%` on Windows, `~/Library/Application Support` on macOS, `~/.config` on Linux. It holds this computer's private keys; do not share it. A computer that you no longer trust still knows the old keys, so in that case delete the folder on all of your computers.
 
 Found a security problem? Please report it privately with *Report a vulnerability* on the repository's **Security** tab.
+
+## Project status
+
+As of 24 December 2026, after v0.5.0. AllDrop works in every test so far, but it is young: **nobody has yet recorded a transfer between two real computers.**
+
+**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption.
+
+**Tested**
+
+| What | How |
+|---|---|
+| Unit tests | On Windows, macOS and Linux for every change. On Linux also with the race detector, a short fuzz test of file names, and a check for known vulnerabilities in Go |
+| Pairing, sending 30 MB files, guest, restart | v0.5.0 in Chromium, with two copies of AllDrop on one Linux computer |
+| Three computers and a phone's browser, a firewall that blocks incoming connections, listening to the network traffic | v0.3.0, simulated on one Linux computer |
+| The program starts and shows its page | v0.3.0 on a real Mac |
+
+**Not tested yet**
+
+- [ ] Sending between two real computers, in any combination of Windows, macOS and Linux
+- [ ] The Windows program on a real computer, with its firewall question and browser
+- [ ] A real iPhone, iPad or Android device, and any browser other than Chromium
+- [ ] Very large files, slow or unstable Wi-Fi, and a computer that goes to sleep during a transfer
+
+**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed after v0.5.0. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
+
+**Known limits**
+
+- An interrupted file starts again from the beginning.
+- Folders cannot be sent; zip them first.
+- The AllDrop page must stay open on both sides.
+- Computers find each other over IPv4 only.
+- The programs are not signed, so Windows and macOS may warn.
+- On Windows and macOS, AllDrop does not check which user of the computer opens the link to its page. The link works once, for 10 minutes.
+- Someone on the network can still disturb it, for example with many fake computers that slow down the search.
+
+No other bugs are known. If you find one, please [open an issue](https://github.com/Abtektas/alldrop/issues).
 
 ## If a computer does not appear
 
