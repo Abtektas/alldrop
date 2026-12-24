@@ -1049,6 +1049,42 @@ func TestOwnerChoosesHowPhonesConnect(t *testing.T) {
 	}
 }
 
+// Without encryption, others may have seen the guest code and guests' tokens.
+func TestEncryptionRenewsGuests(t *testing.T) {
+	n := testNode(t, "A")
+	addr, _ := start(t, n)
+	base := "http://" + addr
+	choose := func(how string) {
+		if c, _ := request(t, "POST", base+"/local/phones", how, "X-Key", n.ownerKey); c != 204 {
+			t.Fatal(how, c)
+		}
+	}
+	join := func(code string) (int, string) {
+		c, body := request(t, "POST", base+"/join", code)
+		var d struct{ Token string }
+		json.Unmarshal([]byte(body), &d)
+		return c, d.Token
+	}
+	choose("plain")
+	old := n.hub.guestCode()
+	_, guest := join(old)
+	_, member := join(n.hub.memberKey)
+	choose("plain")
+	if !n.hub.knows(guest) || n.hub.guestCode() != old {
+		t.Error("the same choice again removed a guest")
+	}
+	choose("encrypted")
+	if n.hub.knows(guest) || !n.hub.knows(member) {
+		t.Error("guest still known: ", n.hub.knows(guest), ", member still known: ", n.hub.knows(member))
+	}
+	if c, _ := join(old); c != 401 {
+		t.Error("the old code still works: ", c)
+	}
+	if c, _ := join(n.hub.guestCode()); c != 200 {
+		t.Error("the new code does not work: ", c)
+	}
+}
+
 func TestQuit(t *testing.T) {
 	n := testNode(t, "A")
 	ended := make(chan bool, 1)

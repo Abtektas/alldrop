@@ -73,7 +73,7 @@ type pull struct {
 
 type hub struct {
 	mux       *http.ServeMux
-	code      string // for phones and guests
+	code      string // for phones and guests; guarded by mu
 	memberKey string // for the owners of member computers
 	guard     guard
 	link      func() string
@@ -93,7 +93,7 @@ func newHub(link func() string, code string) *hub {
 			http.Error(w, "join first", http.StatusForbidden)
 			return
 		}
-		q, err := encodeQR(joinLink(h.link(), h.code))
+		q, err := encodeQR(joinLink(h.link(), h.guestCode()))
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
@@ -142,6 +142,46 @@ func (h *hub) sending() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.pulls) > 0
+}
+
+func (h *hub) guestCode() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.code
+}
+
+// sendHello tells a page how phones and guests join. The caller holds h.mu.
+func (h *hub) sendHello(d *device) {
+	h.send(d, "hello", map[string]string{"link": h.link(), "code": h.code})
+}
+
+// renewGuests makes a new code and removes everyone who joined with the old
+// one. Without encryption, others may have seen the code and the tokens.
+func (h *hub) renewGuests() {
+	h.mu.Lock()
+	h.code = newCode()
+	var guests []*device
+	for _, d := range h.devices {
+		if !d.guest {
+			h.sendHello(d)
+			continue
+		}
+		if d.events != nil {
+			close(d.events)
+			d.events = nil
+		}
+		if d.offline != nil {
+			d.offline.Stop()
+		}
+		guests = append(guests, d)
+	}
+	h.mu.Unlock()
+	for _, d := range guests {
+		h.forget(d)
+	}
+	h.mu.Lock()
+	h.sendDevices()
+	h.mu.Unlock()
 }
 
 // close ends all pages' connections; they reconnect to the new host.
@@ -225,7 +265,7 @@ func (h *hub) serveJoin(w http.ResponseWriter, r *http.Request) {
 		h.admit(w, r, false)
 		return
 	}
-	if status := h.guard.check(string(code), h.code, r.RemoteAddr); status != http.StatusOK {
+	if status := h.guard.check(string(code), h.guestCode(), r.RemoteAddr); status != http.StatusOK {
 		http.Error(w, "join refused", status)
 		return
 	}
@@ -297,7 +337,7 @@ func (h *hub) serveEvents(w http.ResponseWriter, r *http.Request) {
 		d.chosen, d.name = chosen, h.nameFor(d, chosen)
 	}
 	d.events, d.queued = events, 0
-	h.send(d, "hello", map[string]string{"link": h.link()})
+	h.sendHello(d)
 	h.sendDevices()
 	// Repeat open offers: one may have been lost with the old connection.
 	for _, t := range h.transfers {

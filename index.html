@@ -419,6 +419,7 @@ function connect() {
   };
   on("hello", d => {
     $("link").textContent = d.link;
+    $("shown").textContent = d.code;
     $("risk").hidden = !($("warns").hidden = d.link.startsWith("http:"));
     $("qr").src = "/qr.svg?token=" + token + "&for=" + encodeURIComponent(d.link); // a new picture for a new address
   });

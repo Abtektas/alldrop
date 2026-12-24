@@ -37,13 +37,22 @@ func notify(text string) {
 	if os.Getenv(inApp) == "" {
 		return
 	}
-	// The text goes in as an argument of the script, never as a part of it.
-	exec.Command("osascript", "-e", "on run a", "-e", `display alert "AllDrop" message (item 1 of a)`, "-e", "end run", text).Run()
+	script(`display alert "AllDrop" message ` + quoted(text)).Run()
+}
+
+// script takes its text as input, because other users can see a command's
+// arguments, and the text may hold a link that lets its reader in.
+func script(text string) *exec.Cmd {
+	cmd := exec.Command("osascript")
+	cmd.Stdin = strings.NewReader(text)
+	return cmd
+}
+
+// quoted makes a text safe to put in a script.
+func quoted(text string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(text) + `"`
 }
 
 func openBrowser(link string) error {
-	// Other users can see a command's arguments, but not its input.
-	cmd := exec.Command("osascript")
-	cmd.Stdin = strings.NewReader(`open location "` + link + `"`)
-	return cmd.Run() // wait, because this program may be about to end
+	return script("open location " + quoted(link)).Run() // wait, because this program may be about to end
 }
