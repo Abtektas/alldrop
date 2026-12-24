@@ -980,3 +980,45 @@ func TestWebsitesCannotUseUpAttempts(t *testing.T) {
 		t.Error("a member's owner is locked out: ", c)
 	}
 }
+
+// A guest who joins many times must not keep your own computers out.
+func TestGuestsLeaveRoom(t *testing.T) {
+	h := newHub(testLink, "ABC234")
+	join := func(code string) int {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", "/join", strings.NewReader(code)))
+		return w.Code
+	}
+	for range maxDevices {
+		join(h.code)
+	}
+	if c := join(h.code); c != 503 {
+		t.Error("guests are not limited: ", c)
+	}
+	if c := join(h.memberKey); c != 200 {
+		t.Error("guests keep a trusted computer out: ", c)
+	}
+}
+
+// Someone who answers searches with ever new IDs must not fill the memory.
+func TestRefusedHostsAreForgotten(t *testing.T) {
+	n := testNode(t, "A")
+	n.refuse("old")
+	n.refused["old"] = time.Now().Add(-refuseTime)
+	n.refuse("new")
+	if len(n.refused) != 1 || n.refused["new"].IsZero() {
+		t.Error("remembered: ", n.refused)
+	}
+}
+
+// Only the host takes long requests from the network.
+func TestMemberReadsLittle(t *testing.T) {
+	n := testNode(t, "A")
+	n.hub, n.member = nil, newMembership("192.168.1.3:3737", [32]byte{})
+	r, w := httptest.NewRequest("POST", "https://192.168.1.2:3737/offer", bytes.NewReader(make([]byte, maxBody+1))), httptest.NewRecorder()
+	r.RemoteAddr = "192.168.1.9:5000"
+	n.ServeHTTP(w, r)
+	if w.Code != 400 {
+		t.Error("a member read a long request of a stranger: ", w.Code)
+	}
+}

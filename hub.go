@@ -24,9 +24,9 @@ import (
 var page []byte
 
 const (
-	maxFiles    = 1000 // per transfer
-	maxOffers   = 20   // open transfers per sender
-	maxDevices  = 100
+	maxFiles    = 1000             // per transfer
+	maxOffers   = 20               // open transfers per sender
+	maxDevices  = 100              // guests; as many places are kept for your own computers
 	maxOffer    = 1 << 20          // bytes in the list of files
 	maxBody     = 16 << 10         // bytes in any other request, except files
 	maxHeld     = 4 << 20          // bytes of open offers from one address
@@ -229,7 +229,13 @@ func (h *hub) admit(w http.ResponseWriter, r *http.Request, guest bool) {
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if len(h.devices) >= maxDevices {
+	guests := 0
+	for _, d := range h.devices {
+		if d.guest {
+			guests++
+		}
+	}
+	if guest && guests >= maxDevices || len(h.devices) >= 2*maxDevices {
 		http.Error(w, "too many devices", http.StatusServiceUnavailable)
 		return
 	}
