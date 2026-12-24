@@ -443,9 +443,7 @@ func (n *node) step() {
 				return
 			}
 			if errors.Is(err, errRefused) {
-				n.mu.Lock()
-				n.refused[p.id] = time.Now()
-				n.mu.Unlock()
+				n.refuse(p.id)
 				wait = true
 			}
 		}
@@ -458,6 +456,18 @@ func (n *node) step() {
 		n.found = found
 	}
 	n.mu.Unlock()
+}
+
+// refuse notes that a host does not know us, and forgets old notes.
+func (n *node) refuse(id string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for k, t := range n.refused {
+		if time.Since(t) >= refuseTime {
+			delete(n.refused, k)
+		}
+	}
+	n.refused[id] = time.Now()
 }
 
 // leave returns from member to host.
@@ -512,7 +522,9 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "unknown device", http.StatusForbidden)
 				return
 			}
-			limit = maxOffer
+			if h != nil || local { // a member only sends strangers on to the host
+				limit = maxOffer
+			}
 		}
 		if limit > 0 {
 			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
