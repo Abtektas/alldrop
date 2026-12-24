@@ -697,12 +697,17 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/local/phones" && r.Method == "POST" {
 		body, _ := io.ReadAll(r.Body)
 		how := string(body)
+		n.mu.Lock()
+		h := n.hub
+		n.mu.Unlock()
 		if how != "plain" && how != "encrypted" {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
-		n.plain.Store(how == "plain")
 		n.store.setPhones(how)
+		if n.plain.Swap(how == "plain") && how == "encrypted" && h != nil {
+			h.renewGuests()
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

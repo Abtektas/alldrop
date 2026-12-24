@@ -99,7 +99,7 @@ func (n *node) describe(host string) {
 	if h == nil {
 		return // already a member
 	}
-	code, link := h.code, n.link()
+	code, link := h.guestCode(), n.link()
 	fmt.Println("\nYour other computers: start AllDrop on them. The code they ask for is on this computer's page.")
 	fmt.Printf("A phone or guest: scan this, or open %s and enter the code.\n\n", link)
 	if q, err := encodeQR(joinLink(link, code)); err == nil {

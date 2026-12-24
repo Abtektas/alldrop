@@ -51,7 +51,7 @@ Requires Windows 10, macOS 13 or Linux kernel 3.2, or newer.
 
 - **Encrypted on the network.** Traffic between devices uses TLS 1.2 or newer.
 - **Your computers recognize each other.** Adding a computer needs a six-character code that works once and changes every few minutes. The code itself is never sent, and a computer that only pretends to be yours can test at most two guesses each time you enter it ([CPace](https://datatracker.ietf.org/doc/draft-irtf-cfrg-cpace/)). From then on both computers check each other's keys every time, so nobody in between can read or change the files. No certificate warning appears between computers.
-- **Guests stay guests.** Phones and other people's computers use a separate guest code. It ends when AllDrop stops and never makes a device trusted. Their names always end in *(guest)*, so a guest cannot pass for one of your computers.
+- **Guests stay guests.** Phones and other people's computers use a separate guest code. It ends when AllDrop stops or when you switch phones to *encrypted*, and never makes a device trusted. Their names always end in *(guest)*, so a guest cannot pass for one of your computers.
 - **Guessing is limited** to 10 wrong codes per minute and device, and 300 per minute in total.
 - **You accept every transfer.** Nothing is saved until you choose *Save*.
 - **Local networks only.** AllDrop does not answer connections from the internet.
@@ -64,7 +64,7 @@ Requires Windows 10, macOS 13 or Linux kernel 3.2, or newer.
 - A trusted computer that turns bad. One of your computers connects the others, and files between two others stream through its memory. Adding a computer also lets it reach the ones you added before. So add only computers that you own.
 - Harmful files. AllDrop does not scan them.
 - Someone on your network who wants to disturb. They can see that AllDrop runs and what your computer is called, and they could slow it down or block it.
-- With the *easy* choice for phones, anyone on the network can read or change what phones and guests send and receive, and can join as a guest. Your computers stay encrypted among themselves.
+- With the *easy* choice for phones, anyone on the network can read or change what phones and guests send and receive, and can join as a guest. Your computers stay encrypted among themselves. AllDrop remembers this choice on every network, so change it before you use AllDrop somewhere public. Switching to *encrypted* removes all phones and guests and makes a new guest code.
 
 There has been no independent security audit; see [project status](#project-status).
 
@@ -97,7 +97,7 @@ As of 24 December 2026, v0.6.0. AllDrop works in every test so far, but it is yo
 - [ ] A real iPhone, iPad or Android device, and any browser other than Chromium
 - [ ] Very large files, slow or unstable Wi-Fi, and a computer that goes to sleep during a transfer
 
-**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 have not been reviewed yet. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
+**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 were reviewed too, in a small review of only the changed code. It found two minor holes, which are fixed after v0.6.0: a one-time link that other users of a Mac could see if the browser did not open, and a guest code that stayed valid after phones were switched from *easy* to *encrypted*. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
 
 **Known limits**
 
