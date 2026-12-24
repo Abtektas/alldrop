@@ -10,7 +10,7 @@ import (
 
 // store holds this computer's secrets, in a folder only its user can read.
 type store struct {
-	Local   string   `json:"local"`   // lets the owner's browser in without a code
+	Secret  string   `json:"secret"`  // proves to this user's other runs that we are AllDrop; never sent
 	Trusted []string `json:"trusted"` // shared by computers that belong together
 
 	path string
@@ -36,8 +36,14 @@ func openStore(path string) *store {
 	if data, err := os.ReadFile(path); err == nil {
 		json.Unmarshal(data, s)
 	}
-	if len(s.Local) != 32 || len(s.Trusted) == 0 {
-		s.Local, s.Trusted = newID(), []string{newID()}
+	old := len(s.Secret) == 32 && len(s.Trusted) > 0
+	if len(s.Secret) != 32 {
+		s.Secret = newID()
+	}
+	if len(s.Trusted) == 0 {
+		s.Trusted = []string{newID()}
+	}
+	if !old {
 		s.save()
 	}
 	return s

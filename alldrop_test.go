@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
 	"slices"
 	"strconv"
@@ -73,6 +74,22 @@ func join(t *testing.T, base, name string) *client {
 	t.Cleanup(func() { r.Body.Close() })
 	c.events = bufio.NewScanner(r.Body)
 	return c
+}
+
+// request sends one request with pairs of header names and values.
+func request(t *testing.T, method, url, body string, headers ...string) (int, string) {
+	t.Helper()
+	r, _ := http.NewRequest(method, url, strings.NewReader(body))
+	for i := 0; i < len(headers); i += 2 {
+		r.Header.Set(headers[i], headers[i+1])
+	}
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b)
 }
 
 func (c *client) wait(event string, into any) {
@@ -310,15 +327,18 @@ func TestComputers(t *testing.T) {
 	}
 
 	// The owner's page on B joins A's hub without a code; nobody else's does.
+	addrB, _ := start(t, b)
 	page := func(key string) (int, string) {
-		r, w := httptest.NewRequest("POST", "http://localhost:3737/join", nil), httptest.NewRecorder()
-		r.RemoteAddr = "127.0.0.1:5000"
-		r.Header.Set("X-Key", key)
-		b.ServeHTTP(w, r)
-		return w.Code, w.Body.String()
+		return request(t, "POST", "http://"+addrB+"/join", "", "X-Key", key)
 	}
-	if c, body := page(b.store.Local); c != 200 || !strings.Contains(body, a.hub.code) {
+	c, body := page(b.ownerKey)
+	if c != 200 || !strings.Contains(body, a.hub.code) || strings.Contains(body, a.hub.memberKey) {
 		t.Error("the owner's page could not join: ", c, body)
+	}
+	for _, d := range a.hub.devices {
+		if d.guest {
+			t.Error("the owner of a member computer is taken for a guest")
+		}
 	}
 	if c, _ := page("x"); c != 401 {
 		t.Error("a page without the owner's key joined: ", c)
@@ -326,7 +346,6 @@ func TestComputers(t *testing.T) {
 
 	// From now on they know each other, whichever of them hosts.
 	b.leave()
-	addrB, _ := start(t, b)
 	a.pledge = time.Time{}
 	if err := a.join(addrB, ""); err != nil {
 		t.Fatal("the computers forgot each other: ", err)
@@ -499,14 +518,15 @@ func TestTicket(t *testing.T) {
 		body, _ := io.ReadAll(r.Body)
 		return r.StatusCode, string(body)
 	}
-	good := n.store.ticket()
-	if c, key := open(good); c != 200 || key != n.store.Local {
+	good := n.store.ticket(n.id)
+	if c, key := open(good); c != 200 || key != n.ownerKey {
 		t.Fatal("a new ticket was refused: ", c)
 	}
-	old := n.store.sign(strconv.FormatInt(time.Now().Add(-ticketTime-time.Second).UnixNano(), 16))
-	future := n.store.sign(strconv.FormatInt(time.Now().Add(time.Hour).UnixNano(), 16))
+	old := n.store.sign(n.id, strconv.FormatInt(time.Now().Add(-ticketTime-time.Second).UnixNano(), 16))
+	future := n.store.sign(n.id, strconv.FormatInt(time.Now().Add(time.Hour).UnixNano(), 16))
 	for name, bad := range map[string]string{"used": good, "old": old, "future": future,
-		"empty": "", "changed": "0" + n.store.ticket(), "foreign": testNode(t, "B").store.ticket()} {
+		"empty": "", "changed": "0" + n.store.ticket(n.id), "another run's": n.store.ticket(newID()),
+		"foreign": testNode(t, "B").store.ticket(n.id)} {
 		if c, _ := open(bad); c != 403 {
 			t.Errorf("%s ticket: %d", name, c)
 		}
@@ -556,8 +576,13 @@ func TestBadHost(t *testing.T) {
 	}
 	defer ln.Close()
 	go serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Key") != "" {
-			t.Error("the host got the owner's key")
+		for _, k := range []string{"X-Key", "Cookie", "Authorization", "Referer", "User-Agent"} {
+			if v := r.Header.Get(k); v != "" {
+				t.Error("the host got what is for this computer only: ", k, v)
+			}
+		}
+		if r.URL.Path == "/offer" && r.Header.Get("X-Token") != "token" {
+			t.Error("the host did not get the token")
 		}
 		if r.URL.Path == "/get/redirect/0" {
 			http.Redirect(w, r, "https://evil.example/", 302)
@@ -574,10 +599,11 @@ func TestBadHost(t *testing.T) {
 		b.ServeHTTP(w, r)
 		return w
 	}
-	r := httptest.NewRequest("POST", "http://localhost:3737/join", nil)
-	r.RemoteAddr = "127.0.0.1:5000"
-	r.Header.Set("X-Key", b.store.Local)
-	b.ServeHTTP(httptest.NewRecorder(), r)
+	addr, _ := start(t, b)
+	for _, path := range []string{"/join", "/offer"} {
+		request(t, "POST", "http://"+addr+path, "x", "X-Key", b.ownerKey, "X-Token", "token",
+			"Cookie", "session=secret", "Authorization", "Basic x", "Referer", "http://localhost:8080/")
+	}
 	h := get("/get/x/0").Header()
 	if h.Get("Content-Disposition") != "attachment" || h.Get("Content-Type") != "application/octet-stream" || h.Get("Set-Cookie") != "" {
 		t.Error("the host's page would open: ", h)
@@ -656,4 +682,301 @@ func FuzzNames(f *testing.F) {
 			t.Errorf("%q: %v", n, err)
 		}
 	})
+}
+
+// A program that takes the port after AllDrop has stopped must gain nothing
+// from what an open page still sends.
+func TestOwnerKeyEndsWithTheRun(t *testing.T) {
+	first := testNode(t, "A")
+	second := newNode("A", first.port, false, first.cert, openStore(first.store.path))
+	if first.ownerKey == second.ownerKey {
+		t.Fatal("the owner's key is the same in the next run")
+	}
+	addr, _ := start(t, second)
+	if c, _ := request(t, "GET", "http://"+addr+"/local", "", "X-Key", first.ownerKey); c != 403 {
+		t.Error("the last run's key still works: ", c)
+	}
+	if c, _ := request(t, "GET", "http://"+addr+"/local", "", "X-Key", second.ownerKey); c != 200 {
+		t.Error("this run's key does not work: ", c)
+	}
+	data, _ := json.Marshal(second.store)
+	if strings.Contains(string(data), second.ownerKey) {
+		t.Error("the owner's key is saved")
+	}
+}
+
+// A program that only says it is AllDrop must not get a ticket.
+func TestInstanceMustProveItself(t *testing.T) {
+	n := testNode(t, "A")
+	port := func(addr string) int {
+		_, p, _ := net.SplitHostPort(addr)
+		i, _ := strconv.Atoi(p)
+		return i
+	}
+	addr, _ := start(t, n)
+	n.port = port(addr)
+	if run := runsHere(n.port, openStore(n.store.path)); run != n.id {
+		t.Error("the same user's AllDrop was not recognized: ", run)
+	}
+	if run := runsHere(n.port, testNode(t, "B").store); run != "" {
+		t.Error("another user's AllDrop was believed")
+	}
+	fake := func(h http.HandlerFunc) int {
+		s := httptest.NewServer(h)
+		t.Cleanup(s.Close)
+		return port(s.Listener.Addr().String())
+	}
+	for name, p := range map[string]int{
+		"says so": fake(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Server", "AllDrop")
+			w.WriteHeader(http.StatusNoContent)
+		}),
+		"makes up a proof": fake(func(w http.ResponseWriter, r *http.Request) {
+			json.NewEncoder(w).Encode(instance{newID(), newID() + newID()})
+		}),
+		"passes on a real answer": fake(func(w http.ResponseWriter, r *http.Request) {
+			_, body := request(t, "GET", "http://"+addr+r.URL.String(), "")
+			io.WriteString(w, body)
+		}),
+	} {
+		if run := runsHere(p, n.store); run != "" {
+			t.Errorf("a program that %s was believed", name)
+		}
+	}
+}
+
+func TestStoreKeepsTrust(t *testing.T) {
+	path := t.TempDir() + "/keys.json"
+	trusted := newID()
+	os.WriteFile(path, []byte(`{"local":"`+newID()+`","trusted":["`+trusted+`"]}`), 0o600) // from v0.4.0
+	s := openStore(path)
+	if k := s.keys(); len(k) != 1 || k[0] != trusted {
+		t.Error("an update made this computer forget the others: ", k)
+	}
+	if len(s.Secret) != 32 || openStore(path).Secret != s.Secret {
+		t.Error("the secret was not made or not saved")
+	}
+}
+
+// admit adds a device and gives it a name, without a connection.
+func admit(h *hub, guest bool, from, name string) *device {
+	r, w := httptest.NewRequest("POST", "/join", nil), httptest.NewRecorder()
+	r.RemoteAddr = from
+	h.admit(w, r, guest)
+	var joined struct{ Token string }
+	json.Unmarshal(w.Body.Bytes(), &joined)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	d := h.devices[joined.Token]
+	d.chosen, d.name = name, h.nameFor(d, name)
+	d.events = make(chan []byte, 256)
+	return d
+}
+
+func TestGuestsCannotPassForOthers(t *testing.T) {
+	h := newHub(testLink, "ABC234")
+	for _, c := range []struct {
+		guest      bool
+		name, want string
+	}{
+		{true, "Office PC", "Office PC (guest)"}, // also when the guest is first
+		{false, "Office PC", "Office PC"},
+		{false, "office pc", "office pc (2)"},
+		{true, "OFFICE PC", "OFFICE PC (guest 2)"},
+	} {
+		if d := admit(h, c.guest, "10.0.0.9:5000", c.name); d.name != c.want {
+			t.Errorf("%q became %q, want %q", c.name, d.name, c.want)
+		}
+	}
+	// The guest code makes a guest; the key for members does not.
+	for code, guest := range map[string]bool{h.code: true, h.memberKey: false} {
+		h.close()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", "/join", strings.NewReader(code)))
+		if w.Code != 200 || len(h.devices) != 1 {
+			t.Fatal("join: ", w.Code)
+		}
+		for _, d := range h.devices {
+			if d.guest != guest {
+				t.Errorf("joined with %q: guest is %v", code, d.guest)
+			}
+		}
+	}
+}
+
+func TestOffersAreLimited(t *testing.T) {
+	h := newHub(testLink, "ABC234")
+	to := admit(h, false, "10.0.0.1:5000", "Office PC")
+	files := make([]file, maxFiles)
+	for i := range files {
+		files[i] = file{strings.Repeat("ç", maxName), 1}
+	}
+	body, _ := json.Marshal(map[string]any{"to": to.id, "files": files})
+	offer := func(from *device) int {
+		r, w := httptest.NewRequest("POST", "/offer", bytes.NewReader(body)), httptest.NewRecorder()
+		r.Header.Set("X-Token", from.token)
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	drain := func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		for len(to.events) > 0 {
+			to.queued -= len(<-to.events)
+		}
+	}
+	held := func() (sum int) {
+		for _, t := range h.transfers {
+			sum += t.held
+		}
+		return sum
+	}
+	// A receiver that does not read must not collect more and more.
+	from := admit(h, true, "10.0.0.2:5000", "x")
+	for range maxOffers {
+		offer(from)
+	}
+	if to.queued == 0 || to.queued > maxQueue {
+		t.Error("events waiting: ", to.queued)
+	}
+	drain()
+	// Many devices at one address count together.
+	for range 10 {
+		d := admit(h, true, "10.0.0.2:5000", "x")
+		for range maxOffers {
+			offer(d)
+			drain()
+		}
+	}
+	if s := held(); s > maxHeld || s < maxHeld/2 {
+		t.Error("one address holds: ", s)
+	}
+	// Many addresses are limited too, but your own computers can still send.
+	for i := range 20 {
+		d := admit(h, true, fmt.Sprintf("10.0.1.%d:5000", i), "x")
+		for range maxOffers {
+			offer(d)
+			drain()
+		}
+	}
+	if s := held(); s > maxHeldAll || s < maxHeldAll/2 {
+		t.Error("all guests hold: ", s)
+	}
+	if c := offer(admit(h, false, "10.0.0.3:5000", "Laptop")); c != 200 {
+		t.Error("guests keep a trusted computer from sending: ", c)
+	}
+}
+
+// Requests from strangers must end by themselves.
+func TestStrangersCannotHoldConnections(t *testing.T) {
+	n := testNode(t, "A")
+	for _, c := range []struct {
+		method, path string
+		code         int
+	}{{"POST", "/put/x", 404}, {"POST", "/offer", 403}, {"GET", "/", 400}} {
+		w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+		body := &countingReader{}
+		r := httptest.NewRequest(c.method, "https://192.168.1.2:3737"+c.path, body)
+		r.RemoteAddr, r.ContentLength = "192.168.1.9:5000", 1<<30
+		n.ServeHTTP(w, r)
+		if w.Code != c.code || w.deadline.IsZero() || body.read > 0 {
+			t.Errorf("%s %s: status %d, deadline %v, %d bytes read", c.method, c.path, w.Code, w.deadline, body.read)
+		}
+	}
+}
+
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+}
+
+func (w *deadlineRecorder) SetReadDeadline(t time.Time) error { w.deadline = t; return nil }
+
+type countingReader struct{ read int }
+
+func (c *countingReader) Read(b []byte) (int, error) { c.read += len(b); return len(b), nil }
+
+func TestConnectionsAreLimited(t *testing.T) {
+	var l connLimit
+	var free func()
+	for i := range maxConnsAddr + 1 {
+		f, ok := l.take("192.168.1.9:" + strconv.Itoa(5000+i))
+		if ok != (i < maxConnsAddr) {
+			t.Fatal("connection ", i, ok)
+		}
+		if ok {
+			free = f
+		}
+	}
+	free()
+	free() // closing twice frees one place
+	if l.total != maxConnsAddr-1 {
+		t.Error("open: ", l.total)
+	}
+	for i := range 2 * maxConns {
+		l.take(fmt.Sprintf("10.0.%d.%d:5000", i/250, i%250))
+	}
+	if l.total != maxConns {
+		t.Error("all together: ", l.total)
+	}
+	if _, ok := l.take("127.0.0.1:5000"); !ok {
+		t.Error("others lock the owner out")
+	}
+}
+
+// Closed connections must make room again in the real server too.
+func TestConnectionsAreFreed(t *testing.T) {
+	ips := localIPs()
+	if len(ips) == 0 {
+		t.Skip("no network to test on")
+	}
+	ln, err := net.Listen("tcp", net.JoinHostPort(ips[0], "0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	n := testNode(t, "A")
+	go serve(ln, n, n.cert)
+	c := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	for i := range 2 * maxConnsAddr {
+		r, err := c.Get("https://" + ln.Addr().String() + "/")
+		if err != nil {
+			t.Fatal("connection ", i, ": ", err)
+		}
+		r.Body.Close()
+	}
+}
+
+// A website that shows our addresses as images must not use up the attempts to
+// enter a code.
+func TestWebsitesCannotUseUpAttempts(t *testing.T) {
+	n := testNode(t, "A")
+	addr, _ := start(t, n)
+	base := "http://" + addr
+	for range 2 * wrongPerMin {
+		if c, _ := request(t, "GET", base+"/qr.svg?code=WRONG2", ""); c != 403 {
+			t.Fatal("the QR code was shown: ", c)
+		}
+	}
+	for _, site := range []string{"cross-site", "same-site"} {
+		if c, _ := request(t, "GET", base+"/ping", "", "Sec-Fetch-Site", site); c != 403 {
+			t.Error("another website got an answer: ", c)
+		}
+		if c, _ := request(t, "GET", base+"/", "", "Sec-Fetch-Site", site); c != 200 {
+			t.Error("a link to the page does not work: ", c)
+		}
+	}
+	_, body := request(t, "POST", base+"/join", n.hub.code)
+	var joined struct{ Token string }
+	json.Unmarshal([]byte(body), &joined)
+	if c, svg := request(t, "GET", base+"/qr.svg?token="+joined.Token, "", "Sec-Fetch-Site", "same-origin"); c != 200 || !strings.Contains(svg, "<svg") {
+		t.Error("the QR code is missing: ", c, body)
+	}
+	// Wrong guesses from its address do not lock out a member's owner.
+	for range 2 * wrongPerMin {
+		request(t, "POST", base+"/join", "WRONG2")
+	}
+	if c, _ := request(t, "POST", base+"/join", n.hub.memberKey); c != 200 {
+		t.Error("a member's owner is locked out: ", c)
+	}
 }

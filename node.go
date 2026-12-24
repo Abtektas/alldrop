@@ -50,7 +50,8 @@ var (
 )
 
 type node struct {
-	id        string // tells this run apart from others during discovery
+	id        string // tells this run apart from others
+	ownerKey  string // lets the owner's browser in; worthless after this run
 	name      string
 	port      int
 	plain     bool // serve other devices' browsers without encryption
@@ -80,7 +81,7 @@ type membership struct {
 }
 
 func newNode(name string, port int, plain bool, cert tls.Certificate, s *store) *node {
-	n := &node{id: newID(), name: name, port: port, plain: plain, cert: cert, store: s,
+	n := &node{id: newID(), ownerKey: newID(), name: name, port: port, plain: plain, cert: cert, store: s,
 		refused: map[string]time.Time{}, tickets: map[string]time.Time{}, announced: func(string) {},
 		pairing: &pairing{print: sha256.Sum256(cert.Certificate[0])}}
 	n.host()
@@ -134,7 +135,7 @@ type pairReply struct {
 	Name  string   `json:"name"`
 	Key   int      `json:"key"` // which proof was right
 	Proof string   `json:"proof"`
-	Code  string   `json:"code"`
+	Code  string   `json:"code"` // for the member's owner to join with
 	Keys  []string `json:"keys,omitempty"`
 }
 
@@ -156,7 +157,7 @@ func (n *node) servePair(w http.ResponseWriter, r *http.Request) {
 	}
 
 	print := n.pairing.print
-	reply := pairReply{Name: n.name, Key: -1, Code: h.code}
+	reply := pairReply{Name: n.name, Key: -1, Code: h.memberKey}
 	code := ""
 	if req.ByCode && len(req.Proofs) == 0 {
 		if !n.pairing.guard.attempt(r.RemoteAddr) {
@@ -356,8 +357,16 @@ func newMembership(addr string, print [32]byte) *membership {
 			Rewrite: func(p *httputil.ProxyRequest) {
 				p.SetURL(target)
 				p.Out.Host = addr
-				p.Out.Header.Del("Origin") // already checked here
-				p.Out.Header.Del("X-Key")  // the owner's key is for this computer only
+				// Browsers send the cookies of every program on this computer to
+				// us too, and the owner's key is for this computer only. So pass on
+				// only what the host needs.
+				h := http.Header{"User-Agent": {""}} // empty: do not send one
+				for _, k := range []string{"Accept", "Content-Type", "X-Token"} {
+					if v := p.In.Header.Values(k); len(v) > 0 {
+						h[k] = v
+					}
+				}
+				p.Out.Header = h
 			},
 			// The page here comes from this computer. Whatever the host sends
 			// must not become a page or lead away.
@@ -466,8 +475,10 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.TLS != nil {
 		scheme = "https://"
 	}
-	origin := r.Header.Get("Origin")
-	if !hostAllowed(r.Host) || origin != "" && origin != scheme+r.Host {
+	origin, site := r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site")
+	foreign := origin != "" && origin != scheme+r.Host ||
+		(site == "cross-site" || site == "same-site") && r.URL.Path != "/" // a link to our page is fine
+	if !hostAllowed(r.Host) || foreign {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -481,17 +492,37 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	n.mu.Unlock()
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 	local := net.ParseIP(ip).IsLoopback()
-	if r.Method == "POST" && !strings.HasPrefix(r.URL.Path, "/put/") {
-		// Only uploads may take long. Others must not hold a connection open.
+	if r.ContentLength != 0 {
+		// Only uploads may take long, and only once servePut knows them. Others
+		// must not hold a connection open.
 		rc := http.NewResponseController(w)
 		rc.SetReadDeadline(time.Now().Add(15 * time.Second))
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxOffer))
-		if err != nil {
+		limit := int64(maxBody)
+		switch upload := strings.HasPrefix(r.URL.Path, "/put/"); {
+		case r.Method != "POST":
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
+		case upload && m != nil && local:
+			rc.SetReadDeadline(time.Time{}) // the host checks it
+			limit = 0
+		case upload:
+			limit = 0
+		case r.URL.Path == "/offer":
+			if h != nil && !h.knows(r.Header.Get("X-Token")) {
+				http.Error(w, "unknown device", http.StatusForbidden)
+				return
+			}
+			limit = maxOffer
 		}
-		rc.SetReadDeadline(time.Time{})
-		r.Body = io.NopCloser(bytes.NewReader(body))
+		if limit > 0 {
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+			if err != nil {
+				http.Error(w, "bad request", http.StatusBadRequest)
+				return
+			}
+			rc.SetReadDeadline(time.Time{})
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
 	}
 	switch {
 	case r.URL.Path == "/pair" && r.Method == "POST":
@@ -513,7 +544,7 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case local && r.URL.Path == "/join" && n.fromOwner(r):
 		// The owner of this computer needs no code.
 		if m == nil {
-			h.admit(w, r)
+			h.admit(w, r, false)
 			return
 		}
 		r.Body = io.NopCloser(strings.NewReader(m.code))
@@ -529,18 +560,32 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (n *node) fromOwner(r *http.Request) bool {
-	return hmac.Equal([]byte(r.Header.Get("X-Key")), []byte(n.store.Local))
+	return hmac.Equal([]byte(r.Header.Get("X-Key")), []byte(n.ownerKey)) && fromSameUser(r)
+}
+
+// instance is how a running AllDrop answers a second start by the same user.
+type instance struct {
+	Run   string `json:"run"`
+	Proof string `json:"proof"`
+}
+
+// proveInstance includes the port, so that a program on one port cannot pass on
+// the answer of a real AllDrop on another.
+func (s *store) proveInstance(port int, run, nonce string) string {
+	return prove([]byte(s.Secret), "instance", [32]byte{}, fmt.Sprintf("%d %s %s", port, run, nonce))
 }
 
 // ticket makes a short-lived pass for the owner's browser. The program puts it
-// in the page's address, where the lasting key could be seen by other users of
+// in the page's address, where the owner's key could be seen by other users of
 // this computer or stay in the browser's history. Others may see the ticket too,
 // so it must reach us only in ways that they cannot use: see fromSameUser and
-// openBrowser.
-func (s *store) ticket() string { return s.sign(strconv.FormatInt(time.Now().UnixNano(), 16)) }
+// openBrowser. Only the run that it was made for accepts it.
+func (s *store) ticket(run string) string {
+	return s.sign(run, strconv.FormatInt(time.Now().UnixNano(), 16))
+}
 
-func (s *store) sign(t string) string {
-	return t + "-" + prove([]byte(s.Local), "ticket", [32]byte{}, t)
+func (s *store) sign(run, t string) string {
+	return t + "-" + prove([]byte(s.Secret), "ticket", [32]byte{}, run+" "+t)
 }
 
 // redeem accepts each ticket once.
@@ -548,7 +593,7 @@ func (n *node) redeem(ticket string) bool {
 	t, _, _ := strings.Cut(ticket, "-")
 	ns, err := strconv.ParseInt(t, 16, 64)
 	age := time.Since(time.Unix(0, ns))
-	if err != nil || age < 0 || age > ticketTime || !sameProof(ticket, n.store.sign(t)) {
+	if err != nil || age < 0 || age > ticketTime || !sameProof(ticket, n.store.sign(n.id, t)) {
 		return false
 	}
 	n.mu.Lock()
@@ -573,7 +618,17 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "this link has expired", http.StatusForbidden)
 			return
 		}
-		io.WriteString(w, n.store.Local)
+		io.WriteString(w, n.ownerKey)
+		return
+	}
+	if r.URL.Path == "/local/instance" && r.Method == "GET" {
+		nonce := r.URL.Query().Get("nonce")
+		if len(nonce) != 32 {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(instance{n.id, n.store.proveInstance(n.port, n.id, nonce)})
 		return
 	}
 	if !n.fromOwner(r) {

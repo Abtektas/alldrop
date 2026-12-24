@@ -2,9 +2,11 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime"
 	"net"
@@ -26,6 +28,10 @@ const (
 	maxOffers   = 20   // open transfers per sender
 	maxDevices  = 100
 	maxOffer    = 1 << 20          // bytes in the list of files
+	maxBody     = 16 << 10         // bytes in any other request, except files
+	maxHeld     = 4 << 20          // bytes of open offers from one address
+	maxHeldAll  = 32 << 20         // the same for all guests together
+	maxQueue    = 2 << 20          // bytes of events waiting for one device
 	maxName     = 100              // characters in a file name
 	senderWait  = 30 * time.Second // how long a download waits for the sender
 	forgetAfter = 2 * time.Minute  // how long a device may be offline
@@ -34,8 +40,12 @@ const (
 // device is one open browser page. The token is its secret; the ID is public.
 type device struct {
 	id, name, token string
+	chosen          string      // the name before nameFor made it clear
+	addr            string      // where it joined from; see guesser
+	guest           bool        // joined with the guest code
 	remote          bool        // not on the host computer itself
 	events          chan []byte // nil while offline
+	queued          int         // bytes in events
 	offline         *time.Timer
 }
 
@@ -48,6 +58,7 @@ type transfer struct {
 	id       string
 	from, to *device
 	files    []file
+	held     int // bytes, about
 }
 
 // pull joins one download (receiver) to one upload (sender).
@@ -63,6 +74,7 @@ type pull struct {
 type hub struct {
 	mux       *http.ServeMux
 	code      string // for phones and guests
+	memberKey string // for the owners of member computers
 	guard     guard
 	link      func() string
 	mu        sync.Mutex
@@ -72,13 +84,13 @@ type hub struct {
 }
 
 func newHub(link func() string, code string) *hub {
-	h := &hub{mux: http.NewServeMux(), link: link, code: code, devices: map[string]*device{},
+	h := &hub{mux: http.NewServeMux(), link: link, code: code, memberKey: newID(), devices: map[string]*device{},
 		transfers: map[string]*transfer{}, pulls: map[string]*pull{}}
 	h.mux.HandleFunc("GET /{$}", servePage)
 	h.mux.HandleFunc("GET /qr.svg", func(w http.ResponseWriter, r *http.Request) {
-		code := r.URL.Query().Get("code")
-		if status := h.guard.check(code, h.code, r.RemoteAddr); status != http.StatusOK {
-			http.Error(w, "join first", status)
+		// Not by code: a website could show this image to use up all attempts.
+		if !h.knows(r.URL.Query().Get("token")) {
+			http.Error(w, "join first", http.StatusForbidden)
 			return
 		}
 		q, err := encodeQR(joinLink(h.link(), h.code))
@@ -104,6 +116,13 @@ func servePage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(page)
+}
+
+// knows reports whether a device with this token has joined.
+func (h *hub) knows(token string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.devices[token] != nil
 }
 
 // busy reports whether another device is online here.
@@ -155,8 +174,13 @@ func (h *hub) send(d *device, event string, data any) bool {
 		return false
 	}
 	j, _ := json.Marshal(data)
+	msg := []byte("event: " + event + "\ndata: " + string(j) + "\n\n")
+	if d.queued+len(msg) > maxQueue {
+		return false
+	}
 	select {
-	case d.events <- []byte("event: " + event + "\ndata: " + string(j) + "\n\n"):
+	case d.events <- msg:
+		d.queued += len(msg)
 		return true
 	default:
 		return false
@@ -188,14 +212,20 @@ func (h *hub) serveJoin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad code", http.StatusBadRequest)
 		return
 	}
+	// The member key is too long to guess, so wrong guesses by others at the
+	// same address do not count against it.
+	if subtle.ConstantTimeCompare(code, []byte(h.memberKey)) == 1 {
+		h.admit(w, r, false)
+		return
+	}
 	if status := h.guard.check(string(code), h.code, r.RemoteAddr); status != http.StatusOK {
 		http.Error(w, "join refused", status)
 		return
 	}
-	h.admit(w, r)
+	h.admit(w, r, true)
 }
 
-func (h *hub) admit(w http.ResponseWriter, r *http.Request) {
+func (h *hub) admit(w http.ResponseWriter, r *http.Request, guest bool) {
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -203,15 +233,38 @@ func (h *hub) admit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too many devices", http.StatusServiceUnavailable)
 		return
 	}
-	d := &device{id: newID(), token: newID(), remote: !net.ParseIP(ip).IsLoopback()}
+	d := &device{id: newID(), token: newID(), guest: guest, addr: guesser(r.RemoteAddr), remote: !net.ParseIP(ip).IsLoopback()}
 	d.offline = time.AfterFunc(forgetAfter, func() { h.forget(d) })
 	h.devices[d.token] = d
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"token": d.token, "code": h.code})
 }
 
+// nameFor makes sure that a device cannot pass for another one: guests are
+// always marked, and no two devices have the same name. The caller holds h.mu.
+func (h *hub) nameFor(d *device, chosen string) string {
+	for i := 1; ; i++ {
+		name := chosen
+		switch {
+		case d.guest && i == 1:
+			name += " (guest)"
+		case d.guest:
+			name += fmt.Sprintf(" (guest %d)", i)
+		case i > 1:
+			name += fmt.Sprintf(" (%d)", i)
+		}
+		taken := false
+		for _, o := range h.devices {
+			taken = taken || o != d && strings.EqualFold(o.name, name)
+		}
+		if !taken {
+			return name
+		}
+	}
+}
+
 func (h *hub) serveEvents(w http.ResponseWriter, r *http.Request) {
-	name := shortName(r.URL.Query().Get("name"))
+	chosen := shortName(r.URL.Query().Get("name"))
 	events := make(chan []byte, 256)
 
 	h.mu.Lock()
@@ -227,7 +280,10 @@ func (h *hub) serveEvents(w http.ResponseWriter, r *http.Request) {
 	if d.events != nil {
 		close(d.events) // the page reconnected before the old connection ended
 	}
-	d.name, d.events = name, events
+	if d.chosen != chosen { // a reconnecting page keeps its name
+		d.chosen, d.name = chosen, h.nameFor(d, chosen)
+	}
+	d.events, d.queued = events, 0
 	h.send(d, "hello", map[string]string{"link": h.link()})
 	h.sendDevices()
 	// Repeat open offers: one may have been lost with the old connection.
@@ -261,6 +317,11 @@ func (h *hub) serveEvents(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
+			h.mu.Lock()
+			if d.events == events {
+				d.queued -= len(m)
+			}
+			h.mu.Unlock()
 			msg = m
 		case <-beat.C:
 		case <-r.Context().Done():
@@ -303,9 +364,11 @@ func (h *hub) serveOffer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad offer", http.StatusBadRequest)
 		return
 	}
+	held := 0
 	for i := range req.Files {
 		f := &req.Files[i]
-		f.Name = cleanName(f.Name)
+		f.Name = strings.Clone(cleanName(f.Name)) // do not keep a long original
+		held += len(f.Name) + 64
 		if f.Size < 0 {
 			http.Error(w, "bad size", http.StatusBadRequest)
 			return
@@ -318,13 +381,19 @@ func (h *hub) serveOffer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown device", http.StatusForbidden)
 		return
 	}
-	open := 0
+	open, fromAddr, fromGuests := 0, held, held
 	for _, t := range h.transfers {
 		if t.from == from {
 			open++
 		}
+		if t.from.addr == from.addr { // one guest can join many times
+			fromAddr += t.held
+		}
+		if t.from.guest {
+			fromGuests += t.held
+		}
 	}
-	if open >= maxOffers {
+	if open >= maxOffers || fromAddr > maxHeld || from.guest && fromGuests > maxHeldAll {
 		http.Error(w, "too many open transfers", http.StatusTooManyRequests)
 		return
 	}
@@ -332,7 +401,7 @@ func (h *hub) serveOffer(w http.ResponseWriter, r *http.Request) {
 		if d.id != req.To || d == from {
 			continue
 		}
-		t := &transfer{newID(), from, d, req.Files}
+		t := &transfer{newID(), from, d, req.Files, held}
 		if !h.sendOffer(t) {
 			break
 		}
@@ -424,6 +493,7 @@ func (h *hub) servePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.mu.Unlock()
+	http.NewResponseController(w).SetReadDeadline(time.Time{}) // a file may take long
 	select {
 	case p.body <- r.Body:
 	case <-p.gone:
