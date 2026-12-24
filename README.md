@@ -74,9 +74,9 @@ Found a security problem? Please report it privately with *Report a vulnerabilit
 
 ## Project status
 
-As of 24 December 2026, after v0.5.0. AllDrop works in every test so far, but it is young: **nobody has yet recorded a transfer between two real computers.**
+As of 24 December 2026, v0.6.0. AllDrop works in every test so far, but it is young: **nobody has yet recorded a transfer between two real computers.**
 
-**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption.
+**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
 
 **Tested**
 
@@ -87,16 +87,16 @@ As of 24 December 2026, after v0.5.0. AllDrop works in every test so far, but it
 | Three computers and a phone's browser, a firewall that blocks incoming connections, listening to the network traffic | v0.3.0, simulated on one Linux computer |
 | The program starts and shows its page | v0.3.0 on a real Mac |
 | A double click on the Windows program and the Mac app, without a terminal | On GitHub's Windows and macOS computers for every change |
-| The new page: pairing, 30 MB in both directions, a phone's browser with and without encryption, closing | Two simulated computers on Linux, in Chromium |
+| The new page: pairing, 30 MB in both directions, a phone's browser with and without encryption, closing | v0.6.0, two simulated computers on Linux, in Chromium |
 
 **Not tested yet**
 
 - [ ] Sending between two real computers, in any combination of Windows, macOS and Linux
-- [ ] The Windows program and the Mac app on a real computer, with their questions about the network
+- [ ] The Windows program and the Mac app of v0.6.0 on a real computer, with their questions about the network. On the one real Windows computer tried, v0.5.1 showed only its terminal window and no page. The cause is unknown; v0.6.0 starts in a different way, but has not been tried there
 - [ ] A real iPhone, iPad or Android device, and any browser other than Chromium
 - [ ] Very large files, slow or unstable Wi-Fi, and a computer that goes to sleep during a transfer
 
-**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed after v0.5.0. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
+**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 have not been reviewed yet. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
 
 **Known limits**
 
@@ -108,7 +108,31 @@ As of 24 December 2026, after v0.5.0. AllDrop works in every test so far, but it
 - On Windows and macOS, AllDrop does not check which user of the computer opens the link to its page. The link works once, for 10 minutes.
 - Someone on the network can still disturb it, for example with many fake computers that slow down the search.
 
-No other bugs are known. If you find one, please [open an issue](https://github.com/Abtektas/alldrop/issues).
+If you find a bug, please [open an issue](https://github.com/Abtektas/alldrop/issues).
+
+### Roadmap
+
+A proposed order, not a promise; there are no dates.
+
+**Next: prove that it works on real devices**
+
+- [ ] Send files between a real Windows computer and a real Mac, then with Linux
+- [ ] Find out whether the page opens on the Windows computer where v0.5.1 showed only a terminal
+- [ ] Try a real iPhone and a real Android phone, with both the *easy* and the *encrypted* choice
+- [ ] Fix what these tests find
+- [ ] Review the security of the changes in v0.6.0
+
+**Then: what is missing most when sending**
+
+- [ ] Continue an interrupted file instead of starting again
+- [ ] Send folders without zipping them first
+- [ ] Test very large files, unstable Wi-Fi and sleeping computers
+
+**Later, or not decided**
+
+- [ ] Signed programs, so that Windows and macOS warn less. This needs paid developer accounts
+- [ ] An independent security audit, above all of the pairing (CPace)
+- [ ] Finding computers over IPv6
 
 ## If a computer does not appear
 
