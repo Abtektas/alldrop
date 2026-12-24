@@ -17,9 +17,11 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -40,6 +42,7 @@ const (
 	pledgeTime = 10 * time.Second
 	refuseTime = 30 * time.Second
 	ticketTime = 10 * time.Minute
+	closedTime = 2 * time.Minute // without a page, before the program ends
 	maxKeys    = 32
 	sweepEvery = 4 // searches; about 15 seconds
 )
@@ -54,7 +57,7 @@ type node struct {
 	ownerKey  string // lets the owner's browser in; worthless after this run
 	name      string
 	port      int
-	plain     bool // serve other devices' browsers without encryption
+	plain     atomic.Bool // serve other devices' browsers without encryption
 	cert      tls.Certificate
 	store     *store
 	announced func(host string) // called on a change of role; "" means this node
@@ -68,8 +71,11 @@ type node struct {
 	pledge    time.Time   // until then we stay host, because someone joined
 	found     []peer      // hosts that need a code
 	refused   map[string]time.Time
-	known     []peer // from the last search; used by step only
-	searches  int    // used by step only
+	known     []peer    // from the last search; used by step only
+	searches  int       // used by step only
+	pages     int       // open pages in this computer's browser
+	pageLeft  time.Time // when the last of them closed
+	quit      func()    // ends the program
 }
 
 type membership struct {
@@ -81,9 +87,10 @@ type membership struct {
 }
 
 func newNode(name string, port int, plain bool, cert tls.Certificate, s *store) *node {
-	n := &node{id: newID(), ownerKey: newID(), name: name, port: port, plain: plain, cert: cert, store: s,
+	n := &node{id: newID(), ownerKey: newID(), name: name, port: port, cert: cert, store: s,
 		refused: map[string]time.Time{}, tickets: map[string]time.Time{}, announced: func(string) {},
-		pairing: &pairing{print: sha256.Sum256(cert.Certificate[0])}}
+		pairing: &pairing{print: sha256.Sum256(cert.Certificate[0])}, quit: func() { os.Exit(0) }}
+	n.plain.Store(plain)
 	n.host()
 	return n
 }
@@ -96,7 +103,7 @@ func (n *node) host() {
 
 func (n *node) link() string {
 	scheme := "https://"
-	if n.plain {
+	if n.plain.Load() {
 		scheme = "http://"
 	}
 	ip := "127.0.0.1"
@@ -536,6 +543,10 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
 	}
+	if local && r.URL.Path == "/events" {
+		n.countPage(1)
+		defer n.countPage(-1)
+	}
 	switch {
 	case r.URL.Path == "/pair" && r.Method == "POST":
 		n.servePair(w, r)
@@ -549,7 +560,7 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case !local && m != nil:
 		// A phone may still have this computer's link. Send it to the host.
 		http.Redirect(w, r, "https://"+m.addr+"/", http.StatusTemporaryRedirect)
-	case !local && r.TLS == nil && !n.plain:
+	case !local && r.TLS == nil && !n.plain.Load():
 		http.Redirect(w, r, "https://"+r.Host+"/", http.StatusTemporaryRedirect)
 	case local && strings.HasPrefix(r.URL.Path, "/local"):
 		n.serveLocal(w, r)
@@ -569,6 +580,37 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		h.ServeHTTP(w, r)
 	}
+}
+
+func (n *node) countPage(change int) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.pages += change
+	n.pageLeft = time.Now()
+}
+
+// unused reports whether this computer's page has been closed for a while and
+// no files pass through. Before the page opens for the first time, it waits
+// for as long as the link to it works.
+func (n *node) unused() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	wait := closedTime
+	if n.pageLeft.IsZero() {
+		n.pageLeft = time.Now()
+	}
+	if len(n.tickets) == 0 {
+		wait = ticketTime
+	}
+	return n.pages == 0 && time.Since(n.pageLeft) > wait && (n.hub == nil || !n.hub.sending())
+}
+
+// quitWhenUnused ends a program that has no window of its own to close.
+func (n *node) quitWhenUnused() {
+	for !n.unused() {
+		time.Sleep(5 * time.Second)
+	}
+	n.quit()
 }
 
 func (n *node) fromOwner(r *http.Request) bool {
@@ -647,21 +689,52 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
+	if r.URL.Path == "/local/quit" && r.Method == "POST" {
+		w.WriteHeader(http.StatusNoContent)
+		time.AfterFunc(300*time.Millisecond, n.quit) // after the answer
+		return
+	}
+	if r.URL.Path == "/local/phones" && r.Method == "POST" {
+		body, _ := io.ReadAll(r.Body)
+		how := string(body)
+		if how != "plain" && how != "encrypted" {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		n.plain.Store(how == "plain")
+		n.store.setPhones(how)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if r.Method == "GET" {
 		type entry struct {
 			Name string `json:"name"`
 			Addr string `json:"addr"`
 		}
 		state := struct {
-			Host  string  `json:"host"` // set while a member
-			Code  string  `json:"code"` // set while hosting
-			Found []entry `json:"found"`
-		}{Found: []entry{}}
+			Name   string  `json:"name"`
+			Host   string  `json:"host"`   // set while a member
+			Code   string  `json:"code"`   // set while hosting, like the rest
+			Addr   string  `json:"addr"`   // for computers that do not find this one
+			Print  string  `json:"print"`  // of the certificate that phones warn about
+			Phones string  `json:"phones"` // "plain", "encrypted", or "" to ask the owner
+			Found  []entry `json:"found"`
+		}{Name: n.name, Found: []entry{}}
 		n.mu.Lock()
 		if n.member != nil {
 			state.Host = n.member.name
 		} else {
 			state.Code = n.pairing.codes()[0]
+			state.Print, state.Phones = fingerprint(n.cert), n.store.phones()
+			if n.plain.Load() {
+				state.Phones = "plain" // perhaps by the -http option
+			}
+			if ips := localIPs(); len(ips) > 0 {
+				state.Addr = ips[0]
+				if n.port != defaultPort {
+					state.Addr = net.JoinHostPort(ips[0], strconv.Itoa(n.port))
+				}
+			}
 		}
 		for _, p := range n.found {
 			state.Found = append(state.Found, entry{p.name, p.addr})

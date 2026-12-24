@@ -11,8 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -20,12 +18,15 @@ import (
 
 var version = "dev"
 
+const defaultPort = 3737
+
 func main() {
-	port := flag.Int("port", 3737, "TCP and UDP port; the same on every computer")
+	port := flag.Int("port", defaultPort, "TCP and UDP port; the same on every computer")
 	noOpen := flag.Bool("no-open", false, "do not open the web browser")
 	plain := flag.Bool("http", false, "serve phones without encryption; only for those that refuse the certificate")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+	windowed := prepare()
 	if *showVersion {
 		fmt.Println("alldrop", version)
 		return
@@ -40,7 +41,9 @@ func main() {
 			fmt.Printf("\nThis computer's page (the link works once, for %d minutes):\n  %s\n", ticketTime/time.Minute, link)
 			return
 		}
-		openBrowser(link)
+		if openBrowser(link) != nil {
+			notify("The browser did not open. Open this page yourself; the link works once:\n" + link)
+		}
 	}
 	ln, err := net.Listen("tcp", ":"+strconv.Itoa(*port))
 	if err != nil {
@@ -56,7 +59,7 @@ func main() {
 		fail(err)
 	}
 
-	n := newNode(name, *port, *plain, cert, keys)
+	n := newNode(name, *port, *plain || keys.phones() == "plain", cert, keys)
 	n.announced = n.describe
 	// Discovery is a convenience: without it, computers connect by address.
 	if err := n.answerSearches(); err != nil {
@@ -66,10 +69,21 @@ func main() {
 	go func() { failed <- serve(ln, n, cert) }()
 
 	fmt.Println("AllDrop is running. Keep this window open. Press Ctrl+C to stop.")
-	n.step() // look for the others before showing the page
+	looked := make(chan struct{})
+	go func() {
+		n.step()
+		close(looked)
+		n.run()
+	}()
+	select { // look for the others before showing the page, but not for long
+	case <-looked:
+	case <-time.After(3 * time.Second):
+	}
 	n.describe("")
 	open(n.id)
-	go n.run()
+	if windowed && !*noOpen {
+		go n.quitWhenUnused()
+	}
 	fail(<-failed)
 }
 
@@ -91,7 +105,7 @@ func (n *node) describe(host string) {
 	if q, err := encodeQR(joinLink(link, code)); err == nil {
 		fmt.Println(q.terminal())
 	}
-	if n.plain {
+	if n.plain.Load() {
 		fmt.Println("Warning: phones' files are NOT encrypted. Other people on this network could read them.")
 		return
 	}
@@ -118,33 +132,9 @@ func runsHere(port int, keys *store) string {
 }
 
 func fail(err error) {
-	fmt.Fprintln(os.Stderr, "Error:", err)
-	if runtime.GOOS == "windows" {
-		time.Sleep(10 * time.Second) // a double-clicked console closes at once otherwise
-	}
+	notify("Error: " + err.Error())
 	os.Exit(1)
 }
 
 // joinLink puts the code after "#", a part that browsers never send anywhere.
 func joinLink(link, code string) string { return link + "/#code=" + code }
-
-func openBrowser(link string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", link)
-	case "darwin":
-		// Other users can see a command's arguments, but not its input.
-		cmd = exec.Command("osascript")
-		cmd.Stdin = strings.NewReader(`open location "` + link + `"`)
-		if cmd.Run() != nil { // wait, because this program may be about to end
-			fmt.Printf("\nThe browser did not open. Open this page yourself; the link works once:\n  %s\n", link)
-		}
-		return
-	default:
-		cmd = exec.Command("xdg-open", link)
-	}
-	if cmd.Start() == nil {
-		go cmd.Wait()
-	}
-}

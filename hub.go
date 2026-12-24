@@ -137,6 +137,13 @@ func (h *hub) busy() bool {
 	return false
 }
 
+// sending reports whether a file is on its way.
+func (h *hub) sending() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.pulls) > 0
+}
+
 // close ends all pages' connections; they reconnect to the new host.
 func (h *hub) close() {
 	h.mu.Lock()
