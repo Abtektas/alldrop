@@ -8,11 +8,11 @@ One small program per computer. No installation, no account, no internet connect
 
 1. Double-click AllDrop on each computer. Its page opens, and the computers find each other.
 2. The first time, each page shows its own code. Type the code of one computer on the other; one direction is enough. After that they connect by themselves.
-3. Choose a computer, pick files or drop them on it, and choose *Save* on the other side.
+3. Click a computer and choose files, or drop them on it. Then choose *Save* on the other side.
 
 Keep the AllDrop page open on both computers while you send. To stop AllDrop, choose *Close AllDrop*; on Windows and with the Mac app it also stops two minutes after you close its page. The page is in English or Turkish. It does not matter which computer starts first or stops: the others stay connected.
 
-**Phones, tablets and guests:** open *Connect a phone or a guest*. The first time, choose how phones connect: *easy*, without a warning and without encryption, or *encrypted*, where the phone's browser [warns once](#security). Then scan the QR code, or open the link and enter the guest code. This works until AllDrop stops.
+**Phones, tablets and guests:** open *Phone or guest*. The first time, choose how phones connect: *easy*, without a warning and without encryption, or *encrypted*, where the phone's browser [warns once](#security). Then scan the QR code, or open the link and enter the guest code. This works until AllDrop stops.
 
 ## Download
 
@@ -74,9 +74,9 @@ Found a security problem? Please report it privately with *Report a vulnerabilit
 
 ## Project status
 
-As of 24 December 2026, v0.6.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far.**
+As of 24 December 2026, v0.7.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far.**
 
-**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
+**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
 
 **Tested**
 
@@ -87,7 +87,7 @@ As of 24 December 2026, v0.6.0. AllDrop works in every test so far, but it is yo
 | Three computers and a phone's browser, a firewall that blocks incoming connections, listening to the network traffic | v0.3.0, simulated on one Linux computer |
 | The program starts and shows its page | v0.3.0 on a real Mac |
 | A double click on the Windows program and the Mac app, without a terminal | On GitHub's Windows and macOS computers for every change |
-| The new page: pairing, 30 MB in both directions, a phone's browser with and without encryption, closing | v0.6.0, two simulated computers on Linux, in Chromium |
+| The page: pairing, 30 MB in both directions, a phone's browser with and without encryption, closing | v0.6.0, and again after its redesign, two simulated computers on Linux, in Chromium |
 | Sending files between a real Windows computer and a real Mac | v0.6.0, by the owner on 24 December 2026. The direction and the file sizes were not recorded |
 
 **Not tested yet**
@@ -97,7 +97,7 @@ As of 24 December 2026, v0.6.0. AllDrop works in every test so far, but it is yo
 - [ ] A real iPhone, iPad or Android device, and any browser other than Chromium
 - [ ] Very large files, slow or unstable Wi-Fi, and a computer that goes to sleep during a transfer
 
-**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 were reviewed too, in a small review of only the changed code. It found two minor holes, which are fixed after v0.6.0: a one-time link that other users of a Mac could see if the browser did not open, and a guest code that stayed valid after phones were switched from *easy* to *encrypted*. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
+**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 were reviewed too, in a small review of only the changed code. It found two minor holes, fixed in v0.7.0: a one-time link that other users of a Mac could see if the browser did not open, and a guest code that stayed valid after phones were switched from *easy* to *encrypted*. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
 
 **Known limits**
 
@@ -142,7 +142,7 @@ A proposed order, not a promise; there are no dates.
 - Wait up to 20 seconds. If one computer's firewall blocks incoming connections, it finds the other one, not the reverse.
 - If both firewalls block, allow AllDrop or port 3737 (TCP and UDP) on one of them. On Windows, set the network to *private*.
 - Turn off any VPN.
-- Under *Connect another computer*, open *The other computer does not appear?* and enter the other computer's address and code.
+- Under *Add a computer*, open *The other computer does not appear?* and enter the other computer's address and code.
 
 ## Build
 
