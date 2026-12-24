@@ -48,7 +48,7 @@ Requires Windows 10, macOS 13 or Linux kernel 3.2, or newer.
 ## Security
 
 - **Encrypted on the network.** Traffic between devices uses TLS 1.2 or newer.
-- **Your computers recognize each other.** Adding a computer needs a six-character code that works once and changes every few minutes. From then on both computers check each other's keys every time, so nobody in between can read or change the files. No certificate warning appears between computers.
+- **Your computers recognize each other.** Adding a computer needs a six-character code that works once and changes every few minutes. The code itself is never sent, and a computer that only pretends to be yours can test at most two guesses each time you enter it ([CPace](https://datatracker.ietf.org/doc/draft-irtf-cfrg-cpace/)). From then on both computers check each other's keys every time, so nobody in between can read or change the files. No certificate warning appears between computers.
 - **Guests stay guests.** Phones and other people's computers use a separate guest code. It ends when AllDrop stops and never makes a device trusted.
 - **Guessing is limited** to 10 wrong codes per minute and device, and 300 per minute in total.
 - **You accept every transfer.** Nothing is saved until you choose *Save*.

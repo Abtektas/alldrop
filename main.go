@@ -124,7 +124,13 @@ func openBrowser(link string) {
 	case "windows":
 		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", link)
 	case "darwin":
-		cmd = exec.Command("open", link)
+		// Other users can see a command's arguments, but not its input.
+		cmd = exec.Command("osascript")
+		cmd.Stdin = strings.NewReader(`open location "` + link + `"`)
+		if cmd.Run() != nil { // wait, because this program may be about to end
+			fmt.Printf("\nThe browser did not open. Open this page yourself; the link works once:\n  %s\n", link)
+		}
+		return
 	default:
 		cmd = exec.Command("xdg-open", link)
 	}

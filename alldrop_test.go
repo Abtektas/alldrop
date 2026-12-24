@@ -3,8 +3,10 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto/ecdh"
 	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -21,8 +23,6 @@ import (
 	"testing"
 	"time"
 )
-
-func init() { codeRounds = 1000 }
 
 func testLink() string { return "https://192.168.1.2:3737" }
 
@@ -295,7 +295,7 @@ func TestComputers(t *testing.T) {
 	if err := b.join(addr, a.hub.code); err != errRefused {
 		t.Fatal("the guest code gave lasting trust: ", err)
 	}
-	code := a.pairing.codes()[0].text
+	code := a.pairing.codes()[0]
 	if err := b.join(addr, " "+strings.ToLower(code)); err != nil {
 		t.Fatal(err)
 	}
@@ -349,13 +349,122 @@ func TestManInTheMiddle(t *testing.T) {
 	}
 	defer ln.Close()
 	go serve(ln, relay.proxy, evil.cert)
-	for _, code := range []string{"", a.pairing.codes()[0].text} {
+	for _, code := range []string{"", a.pairing.codes()[0]} {
 		if err := b.join(ln.Addr().String(), code); err != errRefused {
 			t.Errorf("code %q went through a relay: %v", code, err)
 		}
 	}
 	if err := b.join(addr, ""); err != nil {
 		t.Error("the direct way fails: ", err)
+	}
+}
+
+// A fake host that has the code's key ready for its own certificate must not
+// get further than its guesses.
+func TestFakeHost(t *testing.T) {
+	a, b, evil := testNode(t, "A"), testNode(t, "B"), testNode(t, "E")
+	code := a.pairing.codes()[0]
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var seen []pairRequest
+	go serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var q pairRequest
+		json.Unmarshal(body, &q)
+		seen = append(seen, q)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		evil.servePair(w, r) // with its own codes, which are wrong
+	}), evil.cert)
+	if err := b.join(ln.Addr().String(), code); err != errRefused {
+		t.Fatal("the fake host was believed: ", err)
+	}
+	if len(seen) != 1 || len(seen[0].Proofs) != 0 {
+		t.Error("a computer proved something to a host that does not know the code: ", seen)
+	}
+	for _, bad := range []string{strings.Repeat("A", 500), "ABC"} {
+		if err := b.join(ln.Addr().String(), bad); err != errRefused || b.switching {
+			t.Error("a code of the wrong length: ", err)
+		}
+	}
+}
+
+func TestPairingExchange(t *testing.T) {
+	p := &pairing{}
+	code, nonce := p.codes()[0], newID()
+	side, _ := newCPace(code, pairContext(p.print), []byte(nonce))
+	offer := func() string {
+		o, err := p.offer(nonce, side.share)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k, err := side.pairKey(o[0].Share, nonce, side.share, o[0].Share)
+		if err != nil || o[0].Proof != prove(k, "host", p.print, nonce) {
+			t.Fatal("the two sides disagree: ", err)
+		}
+		return prove(k, "member", p.print, nonce)
+	}
+	proof := offer()
+	if _, err := p.offer(nonce, side.share); err == nil {
+		t.Error("an exchange was replaced")
+	}
+	if p.finish(nonce, "wrong") != "" || p.finish(nonce, proof) != "" {
+		t.Error("an exchange allowed a second proof")
+	}
+	proof = offer()
+	if p.finish(nonce, proof) != code {
+		t.Error("the right proof was refused")
+	}
+	proof = offer()
+	e := p.open[nonce]
+	e.born = e.born.Add(-exchangeTime - time.Second)
+	p.open[nonce] = e
+	if p.finish(nonce, proof) != "" {
+		t.Error("an old exchange still works")
+	}
+	if _, err := p.offer(newID(), make([]byte, 32)); err == nil {
+		t.Error("a share that gives a known key was accepted")
+	}
+}
+
+// The numbers are from the appendix of draft-irtf-cfrg-cpace.
+func TestCPace(t *testing.T) {
+	h := func(s string) []byte {
+		b, err := hex.DecodeString(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	context, session := h("0b415f696e69746961746f720b425f726573706f6e646572"), h("7e4b4791d6a8ef019b936c79fb7f2c57")
+	if g := cpaceGenerator([]byte("Password"), context, session); !bytes.Equal(g, h("d04bf6d41f6a289632a2e929fa29bebd51092512a7829fdde7d314b62f05a73f")) {
+		t.Fatalf("generator %x", g)
+	}
+	side := func(secret, share string) *cpaceSide {
+		k, err := ecdh.X25519().NewPrivateKey(h(secret))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := cpaceWith(k, []byte("Password"), context, session)
+		if err != nil || !bytes.Equal(s.share, h(share)) {
+			t.Fatalf("share %x %v", s.share, err)
+		}
+		return s
+	}
+	a := side("21b4f4bd9e64ed355c3eb676a28ebedaf6d8f17bdc365995b319097153044080", "1d13c89278cdadd826f6d8d7f887701430f8380ddc17611cdd6dc989ce0c9f32")
+	b := side("848b0779ff415f0af4ea14df9dd1d3c29ac41d836c7808896c4eba19c51ac40a", "248cccf6d5cdc3646f0ad593f9e6cef4e69d4945f8372e623512ecea32185623")
+	want := h("6e19b875f7a561d6b3ca3dbb9ef42ac55de3e717881018204b8922b4d5e53bb2aa82c300bea7b65d2b671da71922ddf6472301b79bc270adfa8bf413285f2263")
+	for _, k := range [][2][]byte{{[]byte("a"), b.share}, {[]byte("b"), a.share}} {
+		s := a
+		if k[0][0] == 'b' {
+			s = b
+		}
+		got, err := s.key(k[1], session, a.share, []byte("ADa"), b.share, []byte("ADb"))
+		if err != nil || !bytes.Equal(got, want) {
+			t.Errorf("key %x %v", got, err)
+		}
 	}
 }
 
@@ -380,11 +489,15 @@ func TestPairingCodeExpires(t *testing.T) {
 
 func TestTicket(t *testing.T) {
 	n := testNode(t, "A")
+	addr, _ := start(t, n) // a real connection, because the server looks up who opened it
 	open := func(ticket string) (int, string) {
-		r, w := httptest.NewRequest("POST", "http://localhost:3737/local/open", strings.NewReader(ticket)), httptest.NewRecorder()
-		r.RemoteAddr = "127.0.0.1:5000"
-		n.ServeHTTP(w, r)
-		return w.Code, w.Body.String()
+		r, err := http.Post("http://"+addr+"/local/open", "", strings.NewReader(ticket))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		body, _ := io.ReadAll(r.Body)
+		return r.StatusCode, string(body)
 	}
 	good := n.store.ticket()
 	if c, key := open(good); c != 200 || key != n.store.Local {
@@ -406,6 +519,25 @@ func TestTicket(t *testing.T) {
 	}
 }
 
+func TestConnectionUser(t *testing.T) {
+	const table = `  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:C350 0100007F:0E99 06 00000000:00000000 00:00000000 00000000     0        0 0
+   1: 0100007F:C350 0100007F:0E98 01 00000000:00000000 00:00000000 00000000  1002        0 1
+   2: 0100007F:C350 0100007F:0E99 01 00000000:00000000 00:00000000 00000000  1001        0 2
+`
+	const table6 = `   0: 00000000000000000000000001000000:C350 00000000000000000000000001000000:0E99 01 00000000:00000000 00:00000000 00000000  1003 0 1
+`
+	if uid, ok := connectionUser(table, "127.0.0.1:50000", "127.0.0.1:3737"); uid != 1001 || !ok {
+		t.Error("IPv4: ", uid, ok)
+	}
+	if uid, ok := connectionUser(table6, "[::1]:50000", "[::1]:3737"); uid != 1003 || !ok {
+		t.Error("IPv6: ", uid, ok)
+	}
+	if _, ok := connectionUser(table, "127.0.0.1:50001", "127.0.0.1:3737"); ok {
+		t.Error("found a connection that does not exist")
+	}
+}
+
 func TestOnlyNearby(t *testing.T) {
 	for ip, want := range map[string]bool{"127.0.0.1": true, "192.168.1.9": true, "10.0.0.1": true, "::1": true,
 		"fe80::1": true, "fd00::1": true, "8.8.8.8": false, "2606:4700::1": false, "::ffff:8.8.8.8": false} {
@@ -424,6 +556,9 @@ func TestBadHost(t *testing.T) {
 	}
 	defer ln.Close()
 	go serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Key") != "" {
+			t.Error("the host got the owner's key")
+		}
 		if r.URL.Path == "/get/redirect/0" {
 			http.Redirect(w, r, "https://evil.example/", 302)
 			return
@@ -439,6 +574,10 @@ func TestBadHost(t *testing.T) {
 		b.ServeHTTP(w, r)
 		return w
 	}
+	r := httptest.NewRequest("POST", "http://localhost:3737/join", nil)
+	r.RemoteAddr = "127.0.0.1:5000"
+	r.Header.Set("X-Key", b.store.Local)
+	b.ServeHTTP(httptest.NewRecorder(), r)
 	h := get("/get/x/0").Header()
 	if h.Get("Content-Disposition") != "attachment" || h.Get("Content-Type") != "application/octet-stream" || h.Get("Set-Cookie") != "" {
 		t.Error("the host's page would open: ", h)

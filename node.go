@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
-	"crypto/pbkdf2"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
@@ -29,9 +28,10 @@ import (
 // requests on to the host. If the host leaves, a member takes over.
 //
 // Computers prove to each other that they belong together. The first time, the
-// proof is the pairing code that the person types. The host then hands over its
-// trust keys, and later meetings need no code. A proof is bound to the host's
-// TLS certificate, so nobody in the middle can pass it on.
+// proof is a key that both derive from the pairing code that the person types
+// (see cpace.go). The host then hands over its trust keys, and later meetings
+// need no code. A proof is bound to the host's TLS certificate, so nobody in the
+// middle can pass it on.
 //
 // Phones and guests use another code. It lets them in until the host stops,
 // and never gives them the trust keys.
@@ -43,9 +43,6 @@ const (
 	maxKeys    = 32
 	sweepEvery = 4 // searches; about 15 seconds
 )
-
-// Makes finding a code from a captured proof slow. Tests use less.
-var codeRounds = 1_000_000
 
 var (
 	errRefused = errors.New("refused") // the other computer does not know us
@@ -110,14 +107,6 @@ func (n *node) link() string {
 
 // Proofs
 
-func strengthen(code string, print [32]byte) []byte {
-	k, err := pbkdf2.Key(sha256.New, code, print[:], codeRounds, 32)
-	if err != nil {
-		panic(err)
-	}
-	return k
-}
-
 func prove(key []byte, role string, print [32]byte, nonce string) string {
 	m := hmac.New(sha256.New, key)
 	fmt.Fprintf(m, "alldrop2 %s %x %s", role, print, nonce)
@@ -126,10 +115,19 @@ func prove(key []byte, role string, print [32]byte, nonce string) string {
 
 func sameProof(a, b string) bool { return hmac.Equal([]byte(a), []byte(b)) }
 
+// With a code, a member asks twice: first with its share, then with a proof.
 type pairRequest struct {
 	Nonce  string   `json:"nonce"`
+	Share  []byte   `json:"share,omitempty"`
 	ByCode bool     `json:"byCode"`
 	Proofs []string `json:"proofs"` // one per key the member knows
+}
+
+// pairOffer answers a share, once for each code that is valid now. The proof
+// lets the member check the host before it proves anything itself.
+type pairOffer struct {
+	Share []byte `json:"share"`
+	Proof string `json:"proof"`
 }
 
 type pairReply struct {
@@ -144,7 +142,8 @@ type pairReply struct {
 func (n *node) servePair(w http.ResponseWriter, r *http.Request) {
 	var req pairRequest
 	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req)
-	if r.TLS == nil || err != nil || len(req.Nonce) != 32 || len(req.Proofs) == 0 || len(req.Proofs) > maxKeys {
+	if r.TLS == nil || err != nil || len(req.Nonce) != 32 || len(req.Proofs) > maxKeys ||
+		(len(req.Proofs) == 0) != (req.ByCode && len(req.Share) == 32) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
@@ -158,18 +157,25 @@ func (n *node) servePair(w http.ResponseWriter, r *http.Request) {
 
 	print := n.pairing.print
 	reply := pairReply{Name: n.name, Key: -1, Code: h.code}
-	var code *strongCode
-	if req.ByCode {
+	code := ""
+	if req.ByCode && len(req.Proofs) == 0 {
 		if !n.pairing.guard.attempt(r.RemoteAddr) {
 			http.Error(w, "too many wrong codes", http.StatusTooManyRequests)
 			return
 		}
-		for _, c := range n.pairing.codes() {
-			if sameProof(req.Proofs[0], prove(c.key(), "member", print, req.Nonce)) {
-				n.pairing.guard.right(r.RemoteAddr)
-				reply.Key, reply.Proof = 0, prove(c.key(), "host", print, req.Nonce)
-				reply.Keys, code = n.store.keys(), c
-			}
+		offers, err := n.pairing.offer(req.Nonce, req.Share)
+		if err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(offers)
+		return
+	}
+	if req.ByCode {
+		if code = n.pairing.finish(req.Nonce, req.Proofs[0]); code != "" {
+			n.pairing.guard.right(r.RemoteAddr)
+			reply.Key, reply.Keys = 0, n.store.keys()
 		}
 	} else {
 		for _, k := range n.store.keys() {
@@ -196,7 +202,7 @@ func (n *node) servePair(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "changing roles", http.StatusConflict)
 		return
 	}
-	if code != nil && !n.pairing.used(code) {
+	if code != "" && !n.pairing.used(code) {
 		http.Error(w, "the code was just used", http.StatusUnauthorized)
 		return
 	}
@@ -245,49 +251,82 @@ func (n *node) ask(addr, code string) (*membership, []string, error) {
 		return nil, nil, errors.New("this is the same computer")
 	}
 
+	m := newMembership(addr, print)
+	ctx, cancel = context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	req := pairRequest{Nonce: newID(), ByCode: strings.TrimSpace(code) != ""}
 	secrets := [][]byte{}
-	if code != "" {
-		secrets = append(secrets, strengthen(tidyCode(code), print))
+	if code = tidyCode(code); code != "" {
+		if len(code) != codeLength {
+			return nil, nil, errRefused
+		}
+		k, err := m.agree(ctx, code, req.Nonce)
+		if err != nil {
+			return nil, nil, err
+		}
+		secrets = append(secrets, k)
 	} else {
 		for _, k := range n.store.keys() {
 			secrets = append(secrets, []byte(k))
 		}
 	}
-	req := pairRequest{Nonce: newID(), ByCode: code != ""}
 	for _, s := range secrets {
 		req.Proofs = append(req.Proofs, prove(s, "member", print, req.Nonce))
 	}
-	body, _ := json.Marshal(req)
-	m := newMembership(addr, print)
-	ctx, cancel = context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	hr, err := http.NewRequestWithContext(ctx, "POST", "https://"+addr+"/pair", bytes.NewReader(body))
-	if err != nil {
-		return nil, nil, err
-	}
-	res, err := m.client.Do(hr)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer res.Body.Close()
-	switch res.StatusCode {
-	case http.StatusOK:
-	case http.StatusUnauthorized, http.StatusTooManyRequests:
-		return nil, nil, errRefused
-	default:
-		return nil, nil, errBusy
-	}
 	var reply pairReply
-	if err := json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&reply); err != nil {
+	if err := m.pair(ctx, req, &reply); err != nil {
 		return nil, nil, err
 	}
-	// The host must know the secret too. Otherwise it only pretends.
-	if reply.Key < 0 || reply.Key >= len(secrets) ||
-		!sameProof(reply.Proof, prove(secrets[reply.Key], "host", print, req.Nonce)) {
+	// The host must know the secret too. Otherwise it only pretends. With a code,
+	// agree has checked that already.
+	if code == "" && (reply.Key < 0 || reply.Key >= len(secrets) ||
+		!sameProof(reply.Proof, prove(secrets[reply.Key], "host", print, req.Nonce))) {
 		return nil, nil, errRefused
 	}
 	m.name, m.code = shortName(reply.Name), reply.Code
 	return m, reply.Keys, nil
+}
+
+// pair sends one request to the host and reads its answer.
+func (m *membership) pair(ctx context.Context, req pairRequest, answer any) error {
+	body, _ := json.Marshal(req)
+	r, err := http.NewRequestWithContext(ctx, "POST", "https://"+m.addr+"/pair", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	res, err := m.client.Do(r)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	switch res.StatusCode {
+	case http.StatusOK:
+		return json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(answer)
+	case http.StatusUnauthorized, http.StatusTooManyRequests:
+		return errRefused
+	default:
+		return errBusy
+	}
+}
+
+// agree derives a key from the code, together with the host. A host that does
+// not know the code learns only that its guesses were wrong.
+func (m *membership) agree(ctx context.Context, code, nonce string) ([]byte, error) {
+	side, err := newCPace(code, pairContext(m.print), []byte(nonce))
+	if err != nil {
+		return nil, err
+	}
+	var offers []pairOffer
+	if err := m.pair(ctx, pairRequest{Nonce: nonce, ByCode: true, Share: side.share}, &offers); err != nil {
+		return nil, err
+	}
+	for _, o := range offers[:min(len(offers), 2)] { // each one is a guess, so take no more
+		k, err := side.pairKey(o.Share, nonce, side.share, o.Share)
+		if err == nil && sameProof(o.Proof, prove(k, "host", m.print, nonce)) {
+			return k, nil
+		}
+	}
+	return nil, errRefused
 }
 
 // newMembership prepares connections that accept only one certificate.
@@ -318,6 +357,7 @@ func newMembership(addr string, print [32]byte) *membership {
 				p.SetURL(target)
 				p.Out.Host = addr
 				p.Out.Header.Del("Origin") // already checked here
+				p.Out.Header.Del("X-Key")  // the owner's key is for this computer only
 			},
 			// The page here comes from this computer. Whatever the host sends
 			// must not become a page or lead away.
@@ -494,7 +534,9 @@ func (n *node) fromOwner(r *http.Request) bool {
 
 // ticket makes a short-lived pass for the owner's browser. The program puts it
 // in the page's address, where the lasting key could be seen by other users of
-// this computer or stay in the browser's history.
+// this computer or stay in the browser's history. Others may see the ticket too,
+// so it must reach us only in ways that they cannot use: see fromSameUser and
+// openBrowser.
 func (s *store) ticket() string { return s.sign(strconv.FormatInt(time.Now().UnixNano(), 16)) }
 
 func (s *store) sign(t string) string {
@@ -526,7 +568,8 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Path == "/local/open" && r.Method == "POST" {
 		ticket, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 256))
-		if !n.redeem(string(ticket)) {
+		// Check who asks first, so that another user cannot use up the ticket.
+		if !fromSameUser(r) || !n.redeem(string(ticket)) {
 			http.Error(w, "this link has expired", http.StatusForbidden)
 			return
 		}
@@ -551,7 +594,7 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 		if n.member != nil {
 			state.Host = n.member.name
 		} else {
-			state.Code = n.pairing.codes()[0].text
+			state.Code = n.pairing.codes()[0]
 		}
 		for _, p := range n.found {
 			state.Found = append(state.Found, entry{p.name, p.addr})
