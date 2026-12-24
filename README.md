@@ -8,11 +8,11 @@ One small program per computer. No installation, no account, no internet connect
 
 1. Double-click AllDrop on each computer. Its page opens, and the computers find each other.
 2. The first time, each page shows its own code. Type the code of one computer on the other; one direction is enough. After that they connect by themselves.
-3. Choose a computer, pick files or drop them on it, and choose *Save* on the other side.
+3. Click a computer and choose files, or drop them on it. Then choose *Save* on the other side.
 
 Keep the AllDrop page open on both computers while you send. To stop AllDrop, choose *Close AllDrop*; on Windows and with the Mac app it also stops two minutes after you close its page. The page is in English or Turkish. It does not matter which computer starts first or stops: the others stay connected.
 
-**Phones, tablets and guests:** open *Connect a phone or a guest*. The first time, choose how phones connect: *easy*, without a warning and without encryption, or *encrypted*, where the phone's browser [warns once](#security). Then scan the QR code, or open the link and enter the guest code. This works until AllDrop stops.
+**Phones, tablets and guests:** open *Phone or guest*. The first time, choose how phones connect: *easy*, without a warning and without encryption, or *encrypted*, where the phone's browser [warns once](#security). Then scan the QR code, or open the link and enter the guest code. This works until AllDrop stops.
 
 ## Download
 
@@ -87,7 +87,7 @@ As of 24 December 2026, v0.6.0. AllDrop works in every test so far, but it is yo
 | Three computers and a phone's browser, a firewall that blocks incoming connections, listening to the network traffic | v0.3.0, simulated on one Linux computer |
 | The program starts and shows its page | v0.3.0 on a real Mac |
 | A double click on the Windows program and the Mac app, without a terminal | On GitHub's Windows and macOS computers for every change |
-| The new page: pairing, 30 MB in both directions, a phone's browser with and without encryption, closing | v0.6.0, two simulated computers on Linux, in Chromium |
+| The page: pairing, 30 MB in both directions, a phone's browser with and without encryption, closing | v0.6.0, and again after its redesign, two simulated computers on Linux, in Chromium |
 | Sending files between a real Windows computer and a real Mac | v0.6.0, by the owner on 24 December 2026. The direction and the file sizes were not recorded |
 
 **Not tested yet**
@@ -142,7 +142,7 @@ A proposed order, not a promise; there are no dates.
 - Wait up to 20 seconds. If one computer's firewall blocks incoming connections, it finds the other one, not the reverse.
 - If both firewalls block, allow AllDrop or port 3737 (TCP and UDP) on one of them. On Windows, set the network to *private*.
 - Turn off any VPN.
-- Under *Connect another computer*, open *The other computer does not appear?* and enter the other computer's address and code.
+- Under *Add a computer*, open *The other computer does not appear?* and enter the other computer's address and code.
 
 ## Build
 
