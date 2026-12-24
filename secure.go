@@ -38,6 +38,8 @@ const (
 	pairPeriod   = 10 * time.Minute
 	exchangeTime = 30 * time.Second // between the two requests of a pairing
 	certValidity = 365 * 24 * time.Hour
+	maxConns     = 512 // open connections from other devices
+	maxConnsAddr = 64  // the same from one address
 )
 
 func newCode() string {
@@ -369,15 +371,57 @@ type splitListener struct {
 
 type peekedConn struct {
 	net.Conn
-	r *bufio.Reader
+	r     *bufio.Reader
+	freed func()
 }
 
 func (c peekedConn) Read(b []byte) (int, error) { return c.r.Read(b) }
+
+func (c peekedConn) Close() error {
+	c.freed()
+	return c.Conn.Close()
+}
+
+// connLimit counts open connections, so that nobody on the network can use up
+// this computer's memory with them. This computer itself is not limited.
+type connLimit struct {
+	mu    sync.Mutex
+	total int
+	from  map[string]int
+}
+
+// take counts a connection. If there is room, it returns what to call when the
+// connection closes; calling that more than once is harmless.
+func (l *connLimit) take(remote string) (free func(), ok bool) {
+	if a, err := netip.ParseAddrPort(remote); err == nil && a.Addr().Unmap().IsLoopback() {
+		return func() {}, true
+	}
+	who := guesser(remote)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.total >= maxConns || l.from[who] >= maxConnsAddr {
+		return nil, false
+	}
+	if l.from == nil {
+		l.from = map[string]int{}
+	}
+	l.total++
+	l.from[who]++
+	return sync.OnceFunc(func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.total--
+		if l.from[who]--; l.from[who] == 0 {
+			delete(l.from, who)
+		}
+	}), true
+}
 
 func split(ln net.Listener) (secure, plain *splitListener) {
 	done := make(chan struct{})
 	secure = &splitListener{Listener: ln, conns: make(chan net.Conn), done: done}
 	plain = &splitListener{Listener: ln, conns: make(chan net.Conn), done: done}
+	var limit connLimit
 	go func() {
 		defer close(done)
 		for {
@@ -393,12 +437,17 @@ func split(ln net.Listener) (secure, plain *splitListener) {
 				c.Close()
 				continue
 			}
+			free, ok := limit.take(c.RemoteAddr().String())
+			if !ok {
+				c.Close()
+				continue
+			}
 			go func() {
-				p := peekedConn{c, bufio.NewReader(c)}
+				p := peekedConn{c, bufio.NewReader(c), free}
 				c.SetReadDeadline(time.Now().Add(10 * time.Second))
 				first, err := p.r.Peek(1)
 				if err != nil {
-					c.Close()
+					p.Close()
 					return
 				}
 				c.SetReadDeadline(time.Time{})
@@ -409,7 +458,7 @@ func split(ln net.Listener) (secure, plain *splitListener) {
 				select {
 				case to.conns <- p:
 				case <-done:
-					c.Close()
+					p.Close()
 				}
 			}()
 		}

@@ -138,11 +138,17 @@ async function join() {
     return setTimeout(join, 1000);
   }
   if (r.status === 502) return setTimeout(join, 1000); // the host left; a new one takes over
+  if (key && r.status !== 401 && !r.ok) { // full, or a busy host; the owner's key still works
+    status("The computer that connects the others is busy. Trying again…");
+    return setTimeout(join, 5000);
+  }
   if (!r.ok) {
+    const owner = key;
     code = key = "";
     $("code").value = "";
     try { sessionStorage.clear(); } catch {}
-    status(r.status === 429 ? "Too many wrong codes. Wait a minute, then try again."
+    status(owner ? "AllDrop was restarted. Use the page that it opened, or start it again to open a new one."
+      : r.status === 429 ? "Too many wrong codes. Wait a minute, then try again."
       : r.status === 401 ? "That code is not right. Check it on the computer that runs AllDrop."
       : "Too many devices are connected. Try again in a few minutes.");
     return showRoom(false);
@@ -150,7 +156,7 @@ async function join() {
   ({ token, code } = await r.json());
   try { sessionStorage.setItem(key ? "key" : "code", key || code); } catch {}
   $("shown").textContent = code;
-  $("qr").src = "/qr.svg?code=" + code;
+  $("qr").src = "/qr.svg?token=" + token;
   showRoom(true);
   connect();
 }
@@ -186,6 +192,7 @@ function connectForm(label, addr) {
   return f;
 }
 async function look() {
+  if (!key) return; // AllDrop was restarted; this page is no longer the owner's
   try {
     const r = await fetch("/local", { headers: { "X-Key": key } });
     if (r.ok) {

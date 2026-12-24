@@ -3,8 +3,10 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -32,8 +34,8 @@ func main() {
 	name, _ := os.Hostname()
 	name = shortName(strings.TrimSuffix(name, ".local"))
 	keys := openStore(configPath("keys.json"))
-	open := func() {
-		link := fmt.Sprintf("http://localhost:%d/#ticket=%s&name=%s", *port, keys.ticket(), url.QueryEscape(name))
+	open := func(run string) {
+		link := fmt.Sprintf("http://127.0.0.1:%d/#ticket=%s&name=%s", *port, keys.ticket(run), url.QueryEscape(name))
 		if *noOpen {
 			fmt.Printf("\nThis computer's page (the link works once, for %d minutes):\n  %s\n", ticketTime/time.Minute, link)
 			return
@@ -42,12 +44,12 @@ func main() {
 	}
 	ln, err := net.Listen("tcp", ":"+strconv.Itoa(*port))
 	if err != nil {
-		if runsHere(*port) {
+		if run := runsHere(*port, keys); run != "" {
 			fmt.Println("AllDrop is already running on this computer.")
-			open()
+			open(run)
 			return
 		}
-		fail(fmt.Errorf("%w\nIf another program uses port %d, choose one with: alldrop -port %d", err, *port, *port+1))
+		fail(fmt.Errorf("%w\nAnother program, another user or an older AllDrop uses port %d. Stop it, or choose a port with: alldrop -port %d", err, *port, *port+1))
 	}
 	cert, err := loadCert()
 	if err != nil {
@@ -66,7 +68,7 @@ func main() {
 	fmt.Println("AllDrop is running. Keep this window open. Press Ctrl+C to stop.")
 	n.step() // look for the others before showing the page
 	n.describe("")
-	open()
+	open(n.id)
 	go n.run()
 	fail(<-failed)
 }
@@ -97,14 +99,22 @@ func (n *node) describe(host string) {
 	fmt.Println(" ", fingerprint(n.cert))
 }
 
-func runsHere(port int) bool {
+// runsHere returns the ID of this user's AllDrop that has the port, or "". Any
+// program can say that it is AllDrop, so it must prove that it knows our secret.
+func runsHere(port int, keys *store) string {
 	c := http.Client{Timeout: 2 * time.Second}
-	r, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/ping", port))
+	nonce := newID()
+	r, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/local/instance?nonce=%s", port, nonce))
 	if err != nil {
-		return false
+		return ""
 	}
-	r.Body.Close()
-	return r.Header.Get("Server") == "AllDrop"
+	defer r.Body.Close()
+	var i instance
+	if json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&i) != nil ||
+		!sameProof(i.Proof, keys.proveInstance(port, i.Run, nonce)) {
+		return ""
+	}
+	return i.Run
 }
 
 func fail(err error) {
