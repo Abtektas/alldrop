@@ -6,104 +6,163 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b6e4f'/%3E%3Cpath d='M32 14v26M20 30l12 12 12-12M16 50h32' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <title>AllDrop</title>
 <style>
-:root { color-scheme: light dark; --bg: #f4f6f5; --card: #fff; --text: #17211d; --soft: #5c6b64; --line: #d5ddd9; --accent: #0b6e4f; --on: #fff; --bad: #b3261e }
-@media (prefers-color-scheme: dark) { :root { --bg: #111715; --card: #1b2320; --text: #e8eeeb; --soft: #9dada6; --line: #33403a; --accent: #5fd0a5; --on: #08261b; --bad: #ff9a90 } }
+:root { color-scheme: light dark; --bg: #eef4f1; --glow: #d3eadf; --card: #fff; --text: #14211b; --soft: #55665e; --line: #d3ded8; --accent: #0b6e4f; --tint: #e1f1ea; --on: #fff; --bad: #b3261e; --shade: 0 2px 4px #0b3d2c0f, 0 12px 32px #0b3d2c14 }
+@media (prefers-color-scheme: dark) { :root { --bg: #0e1412; --glow: #16342a; --card: #19211e; --text: #e8eeeb; --soft: #a3b3ac; --line: #33403a; --accent: #5fd0a5; --tint: #1d3a30; --on: #08261b; --bad: #ff9a90; --shade: 0 12px 32px #0006 } }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
-body { margin: 0; background: var(--bg); color: var(--text); font: 18px/1.5 system-ui, sans-serif }
-main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px }
-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px }
-header label { margin: 0; font-size: 16px; color: var(--soft) }
-header input { width: 200px }
-h1 { font-size: 26px; margin: 0 }
-h2 { font-size: 22px; margin: 28px 0 8px }
+body { margin: 0; min-height: 100vh; background: radial-gradient(900px 480px at 50% -80px, var(--glow), transparent) no-repeat var(--bg); color: var(--text); font: 18px/1.5 system-ui, sans-serif }
+main { display: flex; flex-direction: column; min-height: 100vh; max-width: 640px; margin: 0 auto; padding: 20px 16px 16px }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px }
+h1 { display: flex; align-items: center; gap: 10px; font-size: 22px; margin: 0 }
+h1 svg { width: 36px; height: 36px }
+h2 { font-size: 28px; line-height: 1.25; margin: 0 0 8px; text-align: center; text-wrap: balance }
 p { margin: 8px 0 }
 .soft { color: var(--soft) }
-label { display: flex; align-items: center; gap: 8px; margin-top: 12px }
-input[type=text] { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px }
-button, .button { font: inherit; font-weight: 600; min-height: 48px; padding: 8px 20px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer }
+.center { text-align: center }
+input[type=text] { min-width: 0; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px }
+#name { width: 200px; max-width: 45vw; text-align: right; background: none; border-color: transparent; color: var(--soft) }
+#name:hover, #name:focus { background: var(--card); border-color: var(--line); color: var(--text) }
+button { font: inherit; font-weight: 600; min-height: 48px; padding: 8px 22px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer }
+button:hover { border-color: var(--accent) }
+button:disabled { opacity: .55; cursor: default }
 .main { background: var(--accent); border-color: var(--accent); color: var(--on) }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
-.device { display: block; width: 100%; text-align: left; margin-top: 12px; padding: 24px; font-size: 22px; border: 2px dashed var(--accent); overflow-wrap: anywhere }
-.option { display: block; width: 100%; margin: 12px 0; padding: 16px; text-align: left }
-.option small { display: block; font-size: 16px; font-weight: 400; color: var(--soft) }
-.option:hover, .device:hover { background: var(--bg) }
-.device small { display: block; font-size: 17px; font-weight: 400; color: var(--soft) }
-.device.over { outline: 2px solid var(--accent) }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-top: 8px }
-.row { display: flex; align-items: center; gap: 12px; padding: 6px 0 }
+#room { margin-top: 32px }
+#status { margin: 20px 0 0; padding: 12px 16px; border-radius: 16px; background: var(--card); color: var(--bad); font-weight: 600; text-align: center }
+#status.calm { color: var(--text) }
+.card { background: var(--card); border-radius: 24px; padding: 24px; margin-top: 20px; box-shadow: var(--shade) }
+
+#devices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 16px }
+.device { display: flex; flex-direction: column; align-items: center; width: 190px; padding: 16px 8px; border: 2px solid transparent; border-radius: 24px; background: none; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere }
+.icon { display: grid; place-items: center; flex: none; width: 112px; height: 112px; margin-bottom: 12px; border-radius: 50%; background: var(--accent); color: var(--on); box-shadow: var(--shade); transition: transform .15s }
+.icon svg { width: 56px; height: 56px }
+.icon svg, .plus svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.device:hover { border-color: transparent }
+.device:hover .icon, .device.over .icon, .dropping .icon { transform: scale(1.07) }
+.device.over, .dropping .device { border: 2px dashed var(--accent); background: var(--tint) }
+
+#searching { position: relative; display: grid; place-items: center; height: 170px }
+#searching .icon { margin: 0; width: 88px; height: 88px }
+#searching .icon svg { width: 44px; height: 44px }
+#searching::before, #searching::after { content: ""; position: absolute; width: 88px; height: 88px; border-radius: 50%; border: 2px solid var(--accent); animation: ring 3s ease-out infinite }
+#searching::after { animation-delay: 1.5s }
+@keyframes ring { from { transform: none; opacity: .6 } to { transform: scale(2.1); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
+
+.code { --cell: 44px; width: calc(var(--cell) * 6 + 22px); height: 60px; padding: 0 0 0 calc((var(--cell) - 6px - 1ch) / 2) !important; border: 0 !important; border-radius: 10px !important; font: 700 30px/1 ui-monospace, Consolas, monospace !important; letter-spacing: calc(var(--cell) - 1ch); text-transform: uppercase; background: repeating-linear-gradient(90deg, var(--tint) 0 calc(var(--cell) - 6px), transparent calc(var(--cell) - 6px) var(--cell)) 0 0 / calc(var(--cell) * 6) 100% no-repeat !important }
+.code:focus { outline: 0; background-image: linear-gradient(var(--accent), var(--accent)), repeating-linear-gradient(90deg, var(--tint) 0 calc(var(--cell) - 6px), transparent calc(var(--cell) - 6px) var(--cell)) !important; background-size: calc(var(--cell) * 6 - 6px) 3px, calc(var(--cell) * 6) 100% !important; background-position: 0 100%, 0 0 !important }
+#pair { display: flex; justify-content: center; gap: 6px; margin: 12px 0; user-select: all }
+#pair span { display: grid; place-items: center; width: 46px; height: 60px; border: 2px solid var(--accent); border-radius: 12px; color: var(--accent); font: 700 30px/1 ui-monospace, Consolas, monospace }
+.connect { text-align: center }
+.connect .actions { justify-content: center }
+.connect h3 { margin: 0; font-size: 22px; overflow-wrap: anywhere }
+#found .connect + .connect { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line) }
+.or { display: flex; align-items: center; gap: 12px; margin: 20px 0; color: var(--soft) }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line) }
+
+#inbox:not(:empty) { position: fixed; inset: 0; z-index: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 16px; background: #06120db3 }
+#inbox .card { width: 100%; max-width: 460px; margin: 0; text-align: center }
+#inbox .card:first-child { margin-top: auto }
+#inbox .card:last-child { margin-bottom: auto }
+#inbox .card + .card { margin-top: 16px }
+#inbox .title { font-size: 24px; line-height: 1.3 }
+#inbox .actions { justify-content: center }
+#inbox .actions button { flex: 1; min-height: 60px; font-size: 20px }
+.title { display: block; overflow-wrap: anywhere }
+.files { max-height: 240px; overflow: auto; margin: 12px 0; text-align: left }
+.row { display: flex; align-items: center; gap: 12px; padding: 8px 0 }
+.row + .row { border-top: 1px solid var(--line) }
 .row > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere }
 .row .soft { white-space: nowrap; font-variant-numeric: tabular-nums }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
-.join { display: flex; flex-wrap: wrap; gap: 16px; align-items: center }
-.join img { width: 160px; height: 160px; border-radius: 4px }
-.join div { flex: 1; min-width: 200px }
-.join b { overflow-wrap: anywhere }
-.big { display: block; margin: 4px 0; font-size: 36px; font-weight: 700; letter-spacing: .15em; user-select: all }
+.done { color: var(--accent); font-weight: 600 }
+.done::before { content: "✓ " }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px }
 progress { width: 100%; height: 12px; accent-color: var(--accent) }
-ol, ul { margin: 8px 0; padding-left: 24px }
-section > details { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px; margin-top: 16px }
-section > details > summary { font-weight: 600 }
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 32px }
+
+#more { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 32px }
+.plus { display: flex; align-items: center; gap: 10px }
+.plus svg { width: 24px; height: 24px; color: var(--accent) }
+.plus[aria-expanded=true] { background: var(--tint); border-color: var(--accent) }
+.option { display: block; width: 100%; margin-top: 12px; padding: 16px 20px; border-radius: 16px; text-align: left }
+.option small { display: block; font-size: 16px; font-weight: 400; color: var(--soft) }
+.join { display: flex; flex-wrap: wrap; gap: 20px; align-items: center }
+.join img { width: 200px; height: 200px; margin: 0 auto; border-radius: 16px }
+.join div { flex: 1; min-width: 220px }
+.join b { overflow-wrap: anywhere }
+summary { cursor: pointer; padding: 8px 0; color: var(--soft) }
+ul { margin: 8px 0; padding-left: 24px }
 .print { font: 13px/1.5 ui-monospace, monospace; overflow-wrap: anywhere }
-.code { flex: 0 1 180px; font-size: 22px !important; letter-spacing: .15em; text-transform: uppercase }
-#inbox .card { margin-top: 16px; border: 2px solid var(--accent) }
-.connect { margin: 12px 0; padding: 12px 16px; border: 2px solid var(--accent); border-radius: 8px }
-#manual .connect { border: 0; padding: 0 }
-.connect p { margin: 0 }
-summary { cursor: pointer; padding: 8px 0 }
-#status { color: var(--bad); font-weight: 600 }
+footer { display: flex; justify-content: space-between; margin-top: auto; padding-top: 32px }
+footer button { padding: 8px 12px; border: 0; background: none; font-size: 16px; font-weight: 400; color: var(--soft) }
+footer button:hover { color: var(--text); text-decoration: underline }
+@media (max-width: 420px) { .device { width: 160px } #pair span { width: 40px } .code { --cell: 40px } .card { padding: 20px 16px } }
+.touch { display: none }
+@media (hover: none) { .touch { display: block } .mouse { display: none } }
 </style>
 </head>
 <body>
+<svg hidden>
+  <symbol id="computer" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="mobile" viewBox="0 0 24 24"><rect x="6.500" y="2.500" width="11" height="19" rx="2.500"/><path d="M11 18.500h2"/></symbol>
+</svg>
 <main>
   <header>
-    <h1>AllDrop</h1>
-    <label><span data-t>My name</span> <input type="text" id="name" maxlength="40" autocomplete="off"></label>
+    <h1><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#0b6e4f"/><path d="M32 14v26M20 30l12 12 12-12M16 50h32" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>AllDrop</h1>
+    <input type="text" id="name" maxlength="40" autocomplete="off">
   </header>
-  <form id="join" class="card" hidden>
-    <b data-t>Enter the code shown on the computer that runs AllDrop</b>
+  <p id="status" role="status" hidden></p>
+  <form id="join" class="card connect" hidden>
+    <h2 data-t>Type the code</h2>
+    <p class="soft" data-t>It is on the screen of the computer that runs AllDrop, under “Phone or guest”.</p>
     <div class="actions"><input type="text" id="code" class="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="main" data-t>Join</button></div>
   </form>
-  <p id="status" role="status" hidden></p>
 
   <div id="room" hidden>
   <section id="inbox" aria-live="polite"></section>
 
   <section id="send" hidden>
   <h2 data-t>Who do you want to send files to?</h2>
+  <p class="soft center mouse" data-t>Click a device to choose files, or drop files on it.</p>
+  <p class="soft center touch" data-t>Tap a device to choose files.</p>
   <div id="devices"></div>
   </section>
-  <p id="empty" class="soft" data-t>No other device is connected yet.</p>
+  <h2 id="empty" hidden data-t>No other device is connected yet.</h2>
   <input type="file" id="picker" multiple hidden>
 
   <section id="outbox"></section>
 
   <section id="computers" hidden>
-  <details id="add" open><summary data-t>Connect another computer</summary>
-    <ol>
-      <li data-t>Open AllDrop on the other computer too. Both must use the same Wi-Fi or network.</li>
-      <li data-t>Each computer shows its own code. Type the code of one of them on the other. One direction is enough.</li>
-    </ol>
-    <p id="mycode" class="card"><span id="whose"></span> <b id="pair" class="big"></b> <span id="where" class="soft"></span></p>
-    <div id="found" aria-live="polite"></div>
-    <p id="looking" class="soft" data-t>Looking for other computers…</p>
-    <p class="soft" data-t>You do this only once. The computers then stay connected for good, so add only computers that you own or fully trust.</p>
-    <details id="manual"><summary data-t>The other computer does not appear?</summary>
-      <ul>
-        <li data-t>Wait 20 seconds. Check that both computers use the same Wi-Fi, not a guest network.</li>
-        <li data-t>If Windows or macOS asks whether AllDrop may use the network, choose Allow.</li>
-        <li data-t>Turn off any VPN.</li>
-        <li id="mine" hidden><span data-t>Or connect by address. The address of this computer:</span> <b id="address"></b></li>
-      </ul>
-    </details>
-  </details>
+    <h2 data-t>Connect your other computer</h2>
+    <div id="looking" class="center">
+      <div id="searching"><span class="icon"><svg aria-hidden="true"><use href="#computer"/></svg></span></div>
+      <p data-t>Open AllDrop on the other computer too, on the same Wi-Fi. It appears here by itself.</p>
+    </div>
+    <div class="card">
+      <div id="found" aria-live="polite"></div>
+      <p id="or" class="or" data-t>or</p>
+      <div class="center"><span id="whose"></span><b id="pair"></b></div>
+      <p class="soft center" data-t>Only needed once. The computers then stay connected for good, so add only computers that you own or fully trust.</p>
+      <details id="manual"><summary data-t>The other computer does not appear?</summary>
+        <ul>
+          <li data-t>Wait 20 seconds. Check that both computers use the same Wi-Fi, not a guest network.</li>
+          <li data-t>If Windows or macOS asks whether AllDrop may use the network, choose Allow.</li>
+          <li data-t>Turn off any VPN.</li>
+          <li id="mine" hidden><span data-t>Or connect by address. The address of this computer:</span> <b id="address"></b></li>
+        </ul>
+      </details>
+    </div>
   </section>
 
-  <section>
-  <details id="phone"><summary data-t>Connect a phone or a guest</summary>
+  <div id="more">
+    <button type="button" id="add" class="plus" aria-controls="computers" hidden><svg aria-hidden="true"><use href="#computer"/></svg><span data-t>Add a computer</span></button>
+    <button type="button" id="invite" class="plus" aria-controls="phone"><svg aria-hidden="true"><use href="#mobile"/></svg><span data-t>Phone or guest</span></button>
+  </div>
+
+  <p id="open" class="soft center" hidden data-t>Phones connect without encryption. Good at home, but not on a shared network.</p>
+
+  <section id="phone" class="card" hidden>
     <div id="choose" hidden>
-      <p data-t>How should phones connect?</p>
+      <h2 data-t>How should phones connect?</h2>
       <button type="button" id="plain" class="option"><b data-t>Easy, without a warning</b><small data-t>For your home network. Files to and from phones are not encrypted, so others on the same network could read them.</small></button>
       <button type="button" id="encrypted" class="option"><b data-t>Encrypted</b><small data-t>For shared networks, such as at work or in a café. The phone's browser warns once; you choose to continue.</small></button>
     </div>
@@ -119,7 +178,6 @@ summary { cursor: pointer; padding: 8px 0 }
     <details id="check" hidden><summary data-t>Check the warning (for experts)</summary><p data-t>The certificate's SHA-256 on the phone must be:</p><p id="print" class="print"></p></details>
     <button type="button" id="change" hidden data-t>Change how phones connect</button>
     </div>
-  </details>
   </section>
   </div>
 
@@ -136,23 +194,31 @@ let source, target, token, code = "", key = "", closed = false;
 
 // The page is in English, or in Turkish if the browser or the person asks.
 const turkish = {
+  "Type the code": "Kodu yazın",
+  "It is on the screen of the computer that runs AllDrop, under “Phone or guest”.": "Kod, AllDrop'un açık olduğu bilgisayarın ekranında, “Telefon ya da misafir” altında.",
+  "Click a device to choose files, or drop files on it.": "Dosya seçmek için cihaza tıklayın ya da dosyaları üstüne bırakın.",
+  "Tap a device to choose files.": "Dosya seçmek için cihaza dokunun.",
+  "Phones connect without encryption. Good at home, but not on a shared network.": "Telefonlar şifresiz bağlanıyor. Evde sorun değil, ortak ağda kullanmayın.",
+  "Connect your other computer": "Diğer bilgisayarınızı bağlayın",
+  "Open AllDrop on the other computer too, on the same Wi-Fi. It appears here by itself.": "Diğer bilgisayarda da AllDrop'u açın, aynı Wi-Fi'da olsun. Burada kendiliğinden görünür.",
+  "or": "ya da",
+  "{0} found": "{0} bulundu",
+  "Look at the screen of {0} and type its code here:": "{0} ekranına bakın, oradaki kodu buraya yazın:",
+  "Type this code on the other computer:": "Şu kodu diğer bilgisayara yazın:",
+  "Only needed once. The computers then stay connected for good, so add only computers that you own or fully trust.": "Yalnızca bir kez gerekir. Bilgisayarlar sonra hep bağlı kalır, bu yüzden yalnızca kendinizin ya da tamamen güvendiğiniz bilgisayarları ekleyin.",
+  "Add a computer": "Bilgisayar ekle",
+  "Phone or guest": "Telefon ya da misafir",
+  "guest": "misafir",
+  "Code": "Kod",
   "My name": "Adım",
-  "Enter the code shown on the computer that runs AllDrop": "AllDrop'un açık olduğu bilgisayarda görünen kodu yazın",
   "Join": "Katıl",
   "Who do you want to send files to?": "Kime dosya göndermek istiyorsunuz?",
   "No other device is connected yet.": "Henüz bağlı başka cihaz yok.",
-  "Connect another computer": "Başka bir bilgisayar bağla",
-  "Open AllDrop on the other computer too. Both must use the same Wi-Fi or network.": "Diğer bilgisayarda da AllDrop'u açın. İkisi de aynı Wi-Fi'da ya da ağda olmalı.",
-  "Each computer shows its own code. Type the code of one of them on the other. One direction is enough.": "Her bilgisayar kendi kodunu gösterir. Birinin kodunu diğerine yazın. Tek yönde yazmak yeter.",
-  "Looking for other computers…": "Diğer bilgisayarlar aranıyor…",
-  "The code of {0} (this computer):": "{0} kodu (bu bilgisayar):",
-  "You do this only once. The computers then stay connected for good, so add only computers that you own or fully trust.": "Bunu yalnızca bir kez yaparsınız. Bilgisayarlar sonra hep bağlı kalır, bu yüzden yalnızca kendinizin ya da tamamen güvendiğiniz bilgisayarları ekleyin.",
   "The other computer does not appear?": "Diğer bilgisayar görünmüyor mu?",
   "Wait 20 seconds. Check that both computers use the same Wi-Fi, not a guest network.": "20 saniye bekleyin. İki bilgisayarın da aynı Wi-Fi'da olduğuna bakın, misafir ağı olmasın.",
   "If Windows or macOS asks whether AllDrop may use the network, choose Allow.": "Windows ya da macOS, AllDrop ağı kullanabilir mi diye sorarsa İzin Ver'i seçin.",
   "Turn off any VPN.": "VPN varsa kapatın.",
   "Or connect by address. The address of this computer:": "Ya da adresle bağlanın. Bu bilgisayarın adresi:",
-  "Connect a phone or a guest": "Telefon ya da misafir bağla",
   "Connect the phone to the same Wi-Fi, then point its camera at this picture.": "Telefonu aynı Wi-Fi'a bağlayın, sonra kamerasını bu resme tutun.",
   "Or open this address on it:": "Ya da telefonda şu adresi açın:",
   "Guest code:": "Misafir kodu:",
@@ -175,18 +241,14 @@ const turkish = {
   "That code is not right. Check it on the computer that runs AllDrop.": "Bu kod doğru değil. AllDrop'un açık olduğu bilgisayardan kontrol edin.",
   "Too many devices are connected. Try again in a few minutes.": "Çok fazla cihaz bağlı. Birkaç dakika sonra tekrar deneyin.",
   "Connect": "Bağlan",
-  "Code": "Kod",
   "Address": "Adres",
   "Address, such as 192.168.1.20": "Adres, örneğin 192.168.1.20",
   "Connecting…": "Bağlanıyor…",
   "Connected. You will not need the code again.": "Bağlandı. Kod bir daha gerekmeyecek.",
   "That code is not right. Look at the other screen again; the code changes every few minutes.": "Bu kod doğru değil. Diğer ekrana tekrar bakın, kod birkaç dakikada bir değişir.",
   "No answer. Check that AllDrop is open there and may use the network.": "Yanıt yok. Orada AllDrop'un açık olduğuna ve ağ iznine bakın.",
-  "Type it on the other computer.": "Bunu diğer bilgisayara yazın.",
   "To add a computer, use the code shown on {0}.": "Bilgisayar eklemek için {0} ekranındaki kodu kullanın.",
-  "{0} found. Look at the screen of {0} and type its code here:": "{0} bulundu. {0} ekranına bakın, oradaki kodu buraya yazın:",
   "Enter the address and code shown on the other computer:": "Diğer bilgisayarda görünen adresi ve kodu yazın:",
-  "Click to choose files, or drop them here": "Dosya seçmek için tıklayın ya da dosyaları buraya bırakın",
   "Choose one or more files. Folders cannot be sent; zip them first.": "Bir ya da daha fazla dosya seçin. Klasör gönderilemez, önce zip yapın.",
   "Could not reach {0}. Check that its AllDrop page is open.": "{0} cihazına ulaşılamadı. Orada AllDrop sayfasının açık olduğuna bakın.",
   "To {0}": "Alıcı: {0}",
@@ -196,7 +258,6 @@ const turkish = {
   "Transfer ended.": "Aktarım sona erdi.",
   "Cancel": "İptal",
   "Close": "Kapat",
-  "Remove": "Kaldır",
   "Sent": "Gönderildi",
   "Interrupted": "Yarıda kaldı",
   "File from {0}": "{0} dosya gönderiyor",
@@ -218,6 +279,8 @@ function t(text, ...values) {
 document.documentElement.lang = inTurkish ? "tr" : "en";
 for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.textContent);
 $("code").setAttribute("aria-label", t("Code"));
+$("name").setAttribute("aria-label", t("My name"));
+$("name").title = t("My name");
 $("language").textContent = inTurkish ? "English" : "Türkçe";
 $("language").onclick = () => {
   if (sent.size || received.size) return; // reloading would end the transfers
@@ -307,6 +370,14 @@ async function join() {
 
 // On the owner's page: other computers on this network that need a code.
 const forms = new Map();
+function expand(button, panel, yes) { $(panel).hidden = !yes; $(button).setAttribute("aria-expanded", !!yes); }
+function showComputers(yes) { if (key) expand("add", "computers", yes); }
+$("add").onclick = () => { showComputers($("computers").hidden); expand("invite", "phone", false); };
+$("invite").onclick = () => {
+  expand("invite", "phone", $("phone").hidden);
+  if (others) showComputers(false);
+  $("phone").scrollIntoView({ block: "nearest" });
+};
 let choosing = false; // how phones connect
 function showChoice(yes) { $("choose").hidden = !yes; $("phones").hidden = !!yes; }
 $("change").onclick = () => { choosing = true; showChoice(true); };
@@ -319,12 +390,11 @@ for (const how of ["plain", "encrypted"]) $(how).onclick = async () => {
   showChoice(false);
   connect(); // for the new address
 };
-function connectForm(label, addr) {
+function connectForm(title, label, addr) {
   const f = el("form", "", "connect"), row = el("div", "", "actions"), result = el("p", "", "soft");
   const c = el("input", "", "code"), b = el("button", t("Connect"), "main"), a = el("input");
   for (const i of [a, c]) { i.type = "text"; i.required = true; i.autocomplete = "off"; i.spellcheck = false; }
   c.maxLength = 6;
-  c.placeholder = t("Code");
   c.setAttribute("aria-label", t("Code"));
   a.placeholder = t("Address, such as 192.168.1.20");
   a.setAttribute("aria-label", t("Address"));
@@ -332,6 +402,7 @@ function connectForm(label, addr) {
   if (!addr) row.append(a);
   row.append(c, b);
   result.setAttribute("role", "status");
+  if (title) f.append(el("h3", title));
   f.append(el("p", label), row, result);
   c.oninput = () => { if (c.value.trim().length === 6 && a.value && !b.disabled) f.requestSubmit(); };
   f.onsubmit = async e => {
@@ -355,12 +426,13 @@ async function look() {
     const r = await fetch("/local", { headers: { "X-Key": key } });
     if (r.ok) {
       const state = await r.json(), list = state.found;
-      $("whose").textContent = state.code ? t("The code of {0} (this computer):", state.name) : t("To add a computer, use the code shown on {0}.", state.host);
-      $("pair").textContent = state.code;
-      $("where").textContent = state.code && t("Type it on the other computer.");
+      $("whose").textContent = state.code ? t("Type this code on the other computer:") : t("To add a computer, use the code shown on {0}.", state.host);
+      if ($("pair").textContent !== state.code) $("pair").replaceChildren(...[...state.code].map(c => el("span", c)));
+      $("or").hidden = !list.length;
       $("address").textContent = state.addr;
       $("mine").hidden = !state.addr;
       $("print").textContent = state.print;
+      $("open").hidden = state.phones !== "plain";
       $("check").hidden = state.phones !== "encrypted";
       // The computer that connects the others decides for all of them.
       $("change").hidden = !state.code;
@@ -368,10 +440,10 @@ async function look() {
       $("looking").hidden = list.length > 0;
       for (const [addr, f] of forms) if (!list.some(p => p.addr === addr) && !f.contains(document.activeElement)) { f.remove(); forms.delete(addr); }
       for (const p of list) if (!forms.has(p.addr)) {
-        const f = connectForm(t("{0} found. Look at the screen of {0} and type its code here:", p.name), p.addr);
+        const f = connectForm(t("{0} found", p.name), t("Look at the screen of {0} and type its code here:", p.name), p.addr);
         forms.set(p.addr, f);
         $("found").append(f);
-        $("add").open = true;
+        showComputers(true);
       }
     }
   } catch {}
@@ -384,8 +456,9 @@ async function begin() {
   } catch {}
   join();
   if (!key) return;
-  $("computers").hidden = $("quit").hidden = false;
-  $("manual").append(connectForm(t("Enter the address and code shown on the other computer:"), ""));
+  $("quit").hidden = false;
+  showComputers(true);
+  $("manual").append(connectForm("", t("Enter the address and code shown on the other computer:"), ""));
   look();
 }
 
@@ -395,6 +468,7 @@ $("quit").onclick = async () => {
   try { await fetch("/local/quit", { method: "POST", headers: { "X-Key": key } }); } catch {}
   try { sessionStorage.clear(); } catch {}
   $("room").hidden = $("quit").hidden = $("language").hidden = true;
+  $("status").className = "calm";
   status(t("AllDrop is closed. You can close this window."));
   window.close(); // browsers allow this only in some windows
 };
@@ -430,17 +504,29 @@ function connect() {
   on("gone", id => { received.get(id)?.gone(); sent.get(id)?.gone(); });
 }
 
-let others = 0;
+let others = 0, only = null;
+function shownName(name) { return name.replace(/ \(guest( \d+)?\)$/, (_, n) => " (" + t("guest") + (n || "") + ")"); }
+function icon(name) {
+  const box = el("span", "", "icon"), ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg"), use = document.createElementNS(ns, "use");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", /iPhone|iPad|Android|phone|telefon/i.test(name) ? "#mobile" : "#computer");
+  svg.append(use);
+  box.append(svg);
+  return box;
+}
 function showDevices(list) {
-  $("empty").hidden = list.length > 0;
   $("send").hidden = !list.length;
+  $("empty").hidden = !!key || list.length > 0;
+  $("add").hidden = !key || !list.length;
   // The first steps are in the way once a device is connected.
-  if (!others !== !list.length) $("add").open = !list.length;
+  if (!others !== !list.length) showComputers(!list.length);
   others = list.length;
+  only = others === 1 ? list[0] : null;
   $("devices").replaceChildren(...list.map(d => {
-    const b = el("button", d.name, "device");
+    const b = el("button", "", "device");
     b.type = "button";
-    b.append(el("small", t("Click to choose files, or drop them here")));
+    b.append(icon(d.name), el("span", shownName(d.name)));
     b.onclick = () => { target = d; $("picker").value = ""; $("picker").click(); };
     b.ondragover = e => { e.preventDefault(); b.classList.add("over"); };
     b.ondragleave = () => b.classList.remove("over");
@@ -453,16 +539,23 @@ function dropped(data) {
   return [...data.items].filter(i => i.kind === "file" && !i.webkitGetAsEntry?.()?.isDirectory).map(i => i.getAsFile());
 }
 // Missing a device with a drop must not open the file in place of this page.
-for (const type of ["dragover", "drop"]) addEventListener(type, e => e.preventDefault());
+// If there is only one device, the whole page takes files for it.
+addEventListener("dragover", e => { e.preventDefault(); document.body.classList.toggle("dropping", !!only); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("dropping"); });
+addEventListener("drop", e => {
+  document.body.classList.remove("dropping");
+  if (!e.defaultPrevented && only) offer(only, dropped(e.dataTransfer));
+  e.preventDefault();
+});
 $("picker").onchange = () => offer(target, [...$("picker").files]);
 
 function card(box, title, files) {
-  const c = el("div", "", "card"), rows = [];
-  c.append(el("b", title));
+  const c = el("div", "", "card"), rows = [], list = el("div", "", "files");
+  c.append(el("b", title, "title"), list);
   for (const f of files) {
     const row = el("div", "", "row"), state = el("span", size(f.size), "soft");
     row.append(el("span", f.name), state);
-    c.append(row);
+    list.append(row);
     rows.push({ row, state });
   }
   const actions = el("div", "", "actions");
@@ -486,11 +579,11 @@ async function offer(to, files) {
     if (!r.ok) throw 0;
     id = (await r.json()).id;
   } catch {
-    return status(t("Could not reach {0}. Check that its AllDrop page is open.", to.name));
+    return status(t("Could not reach {0}. Check that its AllDrop page is open.", shownName(to.name)));
   }
   status("");
-  const ui = card($("outbox"), t("To {0}", to.name), files), done = new Set();
-  const note = el("p", t("Waiting for {0} to accept. Keep this page open.", to.name), "soft");
+  const ui = card($("outbox"), t("To {0}", shownName(to.name)), files), done = new Set();
+  const note = el("p", t("Waiting for {0} to accept. Keep this page open.", shownName(to.name)), "soft");
   const bar = el("progress"), parts = files.map(() => 0);
   bar.max = files.reduce((sum, f) => sum + f.size, 0) || 1;
   bar.value = 0;
@@ -507,13 +600,14 @@ async function offer(to, files) {
       done.add(i);
       if (done.size < files.length) return;
       note.textContent = t("All files sent.");
+      note.className = "done";
       bar.hidden = true;
       cancel.textContent = t("Close");
     },
     gone() {
       note.textContent = t(done.size === files.length ? "All files sent." : "Transfer ended.");
       bar.hidden = true;
-      cancel.textContent = t("Remove");
+      cancel.textContent = t("Close");
       cancel.onclick = () => { ui.c.remove(); sent.delete(id); };
     },
   });
@@ -539,7 +633,7 @@ function upload(d) {
 function showOffer(d) {
   if (received.has(d.id)) return; // repeated after a reconnect
   document.title = t("File from {0}", d.from) + " – AllDrop";
-  const ui = card($("inbox"), t(d.files.length === 1 ? "{0} wants to send you a file" : "{0} wants to send you {1} files", d.from, d.files.length), d.files);
+  const ui = card($("inbox"), t(d.files.length === 1 ? "{0} wants to send you a file" : "{0} wants to send you {1} files", shownName(d.from), d.files.length), d.files);
   let queue = [], busy = false, over = false;
   const done = new Set();
   const next = () => {
@@ -558,7 +652,10 @@ function showOffer(d) {
     next();
   }, "main");
   const close = button(t("Decline"), () => post("/decline?id=" + d.id));
-  ui.actions.append(save, close);
+  ui.actions.append(close, save);
+  // The question can appear just below a click that was meant for something else.
+  save.disabled = true;
+  setTimeout(() => { save.disabled = false; }, 700);
   received.set(d.id, {
     finished(i, ok) {
       busy = false;
@@ -568,7 +665,8 @@ function showOffer(d) {
       save.disabled = false;
       if (done.size === d.files.length) {
         save.remove();
-        ui.c.insertBefore(el("p", t("Saved. Look in your Downloads folder.")), ui.actions);
+        ui.c.insertBefore(el("p", t("Saved. Look in your Downloads folder."), "done"), ui.actions);
+        close.className = "main";
         close.textContent = t("Close");
       } else save.textContent = t("Try again");
     },
@@ -578,7 +676,7 @@ function showOffer(d) {
       if (done.size === d.files.length) return remove();
       save.remove();
       ui.c.append(el("p", t("Transfer ended."), "soft"));
-      close.textContent = t("Remove");
+      close.textContent = t("Close");
       close.onclick = remove;
     },
   });
