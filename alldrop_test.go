@@ -1022,3 +1022,72 @@ func TestMemberReadsLittle(t *testing.T) {
 		t.Error("a member read a long request of a stranger: ", w.Code)
 	}
 }
+
+func TestOwnerChoosesHowPhonesConnect(t *testing.T) {
+	n := testNode(t, "A")
+	addr, _ := start(t, n)
+	send := func(path, body, key string) int {
+		c, _ := request(t, "POST", "http://"+addr+path, body, "X-Key", key)
+		return c
+	}
+	if n.plain.Load() || !strings.HasPrefix(n.link(), "https:") {
+		t.Fatal("not encrypted before the owner chose")
+	}
+	if c := send("/local/phones", "plain", "wrong"); c != 403 || n.plain.Load() {
+		t.Error("anyone can turn the encryption off: ", c)
+	}
+	if c := send("/local/phones", "other", n.ownerKey); c != 400 {
+		t.Error("an unknown choice was accepted: ", c)
+	}
+	for how, scheme := range map[string]string{"plain": "http://", "encrypted": "https://"} {
+		if c := send("/local/phones", how, n.ownerKey); c != 204 || !strings.HasPrefix(n.link(), scheme) {
+			t.Errorf("%s: %d, %s", how, c, n.link())
+		}
+		if got := openStore(n.store.path).phones(); got != how {
+			t.Errorf("%s was not kept: %q", how, got)
+		}
+	}
+}
+
+func TestQuit(t *testing.T) {
+	n := testNode(t, "A")
+	ended := make(chan bool, 1)
+	n.quit = func() { ended <- true }
+	addr, _ := start(t, n)
+	if c, _ := request(t, "POST", "http://"+addr+"/local/quit", "", "X-Key", "wrong"); c != 403 {
+		t.Error("anyone can stop AllDrop: ", c)
+	}
+	if c, _ := request(t, "POST", "http://"+addr+"/local/quit", "", "X-Key", n.ownerKey); c != 204 {
+		t.Error("the owner cannot stop AllDrop: ", c)
+	}
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Error("AllDrop did not stop")
+	}
+}
+
+func TestEndsWhenUnused(t *testing.T) {
+	n := testNode(t, "A")
+	if n.unused() {
+		t.Error("ended before the page could open")
+	}
+	n.pageLeft = time.Now().Add(-closedTime - time.Second)
+	if n.unused() {
+		t.Error("did not wait for the first page")
+	}
+	n.redeem(n.store.ticket(n.id))
+	if !n.unused() {
+		t.Error("still runs long after its page was closed")
+	}
+	n.hub.pulls["x"] = &pull{}
+	if n.unused() {
+		t.Error("ended during a transfer")
+	}
+	delete(n.hub.pulls, "x")
+	n.countPage(1)
+	n.pageLeft = time.Now().Add(-time.Hour)
+	if n.unused() {
+		t.Error("ended while its page is open")
+	}
+}

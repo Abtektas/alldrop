@@ -3,27 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b6e4f'/%3E%3Cpath d='M32 14v26M20 30l12 12 12-12M16 50h32' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <title>AllDrop</title>
 <style>
 :root { color-scheme: light dark; --bg: #f4f6f5; --card: #fff; --text: #17211d; --soft: #5c6b64; --line: #d5ddd9; --accent: #0b6e4f; --on: #fff; --bad: #b3261e }
 @media (prefers-color-scheme: dark) { :root { --bg: #111715; --card: #1b2320; --text: #e8eeeb; --soft: #9dada6; --line: #33403a; --accent: #5fd0a5; --on: #08261b; --bad: #ff9a90 } }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
-body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif }
+body { margin: 0; background: var(--bg); color: var(--text); font: 18px/1.5 system-ui, sans-serif }
 main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px }
-h1 { font-size: 24px; margin: 0 }
-h2 { font-size: 16px; margin: 32px 0 8px }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px }
+header label { margin: 0; font-size: 16px; color: var(--soft) }
+header input { width: 200px }
+h1 { font-size: 26px; margin: 0 }
+h2 { font-size: 22px; margin: 28px 0 8px }
 p { margin: 8px 0 }
 .soft { color: var(--soft) }
 label { display: flex; align-items: center; gap: 8px; margin-top: 12px }
 input[type=text] { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px }
-button, .button { font: inherit; font-weight: 600; min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer }
+button, .button { font: inherit; font-weight: 600; min-height: 48px; padding: 8px 20px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer }
 .main { background: var(--accent); border-color: var(--accent); color: var(--on) }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
-.device { display: block; width: 100%; text-align: left; margin-top: 8px; padding: 16px; overflow-wrap: anywhere }
-.device small { display: block; font-weight: 400; color: var(--soft) }
-.device.over { border-color: var(--accent); outline: 2px solid var(--accent) }
+.device { display: block; width: 100%; text-align: left; margin-top: 12px; padding: 24px; font-size: 22px; border: 2px dashed var(--accent); overflow-wrap: anywhere }
+.option { display: block; width: 100%; margin: 12px 0; padding: 16px; text-align: left }
+.option small { display: block; font-size: 16px; font-weight: 400; color: var(--soft) }
+.option:hover, .device:hover { background: var(--bg) }
+.device small { display: block; font-size: 17px; font-weight: 400; color: var(--soft) }
+.device.over { outline: 2px solid var(--accent) }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-top: 8px }
 .row { display: flex; align-items: center; gap: 12px; padding: 6px 0 }
 .row > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere }
@@ -33,8 +39,17 @@ button, .button { font: inherit; font-weight: 600; min-height: 44px; padding: 8p
 .join img { width: 160px; height: 160px; border-radius: 4px }
 .join div { flex: 1; min-width: 200px }
 .join b { overflow-wrap: anywhere }
-.code { flex: 0 1 160px; letter-spacing: .15em; text-transform: uppercase }
-.connect { margin-top: 12px }
+.big { display: block; margin: 4px 0; font-size: 36px; font-weight: 700; letter-spacing: .15em; user-select: all }
+progress { width: 100%; height: 12px; accent-color: var(--accent) }
+ol, ul { margin: 8px 0; padding-left: 24px }
+section > details { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px; margin-top: 16px }
+section > details > summary { font-weight: 600 }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 32px }
+.print { font: 13px/1.5 ui-monospace, monospace; overflow-wrap: anywhere }
+.code { flex: 0 1 180px; font-size: 22px !important; letter-spacing: .15em; text-transform: uppercase }
+#inbox .card { margin-top: 16px; border: 2px solid var(--accent) }
+.connect { margin: 12px 0; padding: 12px 16px; border: 2px solid var(--accent); border-radius: 8px }
+#manual .connect { border: 0; padding: 0 }
 .connect p { margin: 0 }
 summary { cursor: pointer; padding: 8px 0 }
 #status { color: var(--bad); font-weight: 600 }
@@ -42,46 +57,173 @@ summary { cursor: pointer; padding: 8px 0 }
 </head>
 <body>
 <main>
-  <h1>AllDrop</h1>
-  <label>This device <input type="text" id="name" maxlength="40" autocomplete="off"></label>
+  <header>
+    <h1>AllDrop</h1>
+    <label><span data-t>My name</span> <input type="text" id="name" maxlength="40" autocomplete="off"></label>
+  </header>
   <form id="join" class="card" hidden>
-    <b>Enter the code shown on the computer that runs AllDrop</b>
-    <div class="actions"><input type="text" id="code" class="code" aria-label="Code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="main">Join</button></div>
+    <b data-t>Enter the code shown on the computer that runs AllDrop</b>
+    <div class="actions"><input type="text" id="code" class="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="main" data-t>Join</button></div>
   </form>
   <p id="status" role="status" hidden></p>
 
   <div id="room" hidden>
   <section id="inbox" aria-live="polite"></section>
 
-  <h2>Send files to</h2>
+  <section id="send" hidden>
+  <h2 data-t>Who do you want to send files to?</h2>
   <div id="devices"></div>
-  <p id="empty" class="soft">No other devices yet. Add one below.</p>
+  </section>
+  <p id="empty" class="soft" data-t>No other device is connected yet.</p>
   <input type="file" id="picker" multiple hidden>
 
   <section id="outbox"></section>
 
   <section id="computers" hidden>
-  <h2>Add your computer</h2>
-  <div class="card">
-    <p>Start AllDrop on it, on the same network. The computers find each other. The first time, enter the code there: <b id="pair"></b></p>
-    <p class="soft">It stays connected for good, so add only computers that you own.</p>
-    <div id="found"></div>
-    <details id="manual" hidden><summary>It does not appear?</summary></details>
+  <details id="add" open><summary data-t>Connect another computer</summary>
+    <ol>
+      <li data-t>Open AllDrop on the other computer too. Both must use the same Wi-Fi or network.</li>
+      <li data-t>Each computer shows its own code. Type the code of one of them on the other. One direction is enough.</li>
+    </ol>
+    <p id="mycode" class="card"><span id="whose"></span> <b id="pair" class="big"></b> <span id="where" class="soft"></span></p>
+    <div id="found" aria-live="polite"></div>
+    <p id="looking" class="soft" data-t>Looking for other computers…</p>
+    <p class="soft" data-t>You do this only once. The computers then stay connected for good, so add only computers that you own or fully trust.</p>
+    <details id="manual"><summary data-t>The other computer does not appear?</summary>
+      <ul>
+        <li data-t>Wait 20 seconds. Check that both computers use the same Wi-Fi, not a guest network.</li>
+        <li data-t>If Windows or macOS asks whether AllDrop may use the network, choose Allow.</li>
+        <li data-t>Turn off any VPN.</li>
+        <li id="mine" hidden><span data-t>Or connect by address. The address of this computer:</span> <b id="address"></b></li>
+      </ul>
+    </details>
+  </details>
+  </section>
+
+  <section>
+  <details id="phone"><summary data-t>Connect a phone or a guest</summary>
+    <div id="choose" hidden>
+      <p data-t>How should phones connect?</p>
+      <button type="button" id="plain" class="option"><b data-t>Easy, without a warning</b><small data-t>For your home network. Files to and from phones are not encrypted, so others on the same network could read them.</small></button>
+      <button type="button" id="encrypted" class="option"><b data-t>Encrypted</b><small data-t>For shared networks, such as at work or in a café. The phone's browser warns once; you choose to continue.</small></button>
+    </div>
+    <div id="phones">
+    <div class="join">
+      <img id="qr" alt="QR">
+      <div><p data-t>Connect the phone to the same Wi-Fi, then point its camera at this picture.</p>
+      <p><span data-t>Or open this address on it:</span> <b id="link"></b></p>
+      <p><span data-t>Guest code:</span> <b id="shown"></b></p></div>
+    </div>
+    <p id="warns" class="soft" data-t>The phone warns once that it does not know this address. Choose Advanced or Details, then continue.</p>
+    <p id="risk" class="soft" data-t hidden>Not encrypted: others on this network could read files to and from phones. Files between computers stay encrypted.</p>
+    <details id="check" hidden><summary data-t>Check the warning (for experts)</summary><p data-t>The certificate's SHA-256 on the phone must be:</p><p id="print" class="print"></p></details>
+    <button type="button" id="change" hidden data-t>Change how phones connect</button>
+    </div>
+  </details>
+  </section>
   </div>
 
-  </section>
-  <h2>Add a phone or guest</h2>
-  <div class="card join">
-    <img id="qr" alt="QR code to join">
-    <div><p>Connect it to the same network, then scan the code or open:</p><p><b id="link"></b></p><p>Guest code: <b id="shown"></b></p></div>
-  </div>
-  </div>
+  <footer>
+    <button type="button" id="language"></button>
+    <button type="button" id="quit" hidden data-t>Close AllDrop</button>
+  </footer>
 </main>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
 const sent = new Map(), received = new Map();
-let source, target, token, code = "", key = "";
+let source, target, token, code = "", key = "", closed = false;
+
+// The page is in English, or in Turkish if the browser or the person asks.
+const turkish = {
+  "My name": "Adım",
+  "Enter the code shown on the computer that runs AllDrop": "AllDrop'un açık olduğu bilgisayarda görünen kodu yazın",
+  "Join": "Katıl",
+  "Who do you want to send files to?": "Kime dosya göndermek istiyorsunuz?",
+  "No other device is connected yet.": "Henüz bağlı başka cihaz yok.",
+  "Connect another computer": "Başka bir bilgisayar bağla",
+  "Open AllDrop on the other computer too. Both must use the same Wi-Fi or network.": "Diğer bilgisayarda da AllDrop'u açın. İkisi de aynı Wi-Fi'da ya da ağda olmalı.",
+  "Each computer shows its own code. Type the code of one of them on the other. One direction is enough.": "Her bilgisayar kendi kodunu gösterir. Birinin kodunu diğerine yazın. Tek yönde yazmak yeter.",
+  "Looking for other computers…": "Diğer bilgisayarlar aranıyor…",
+  "The code of {0} (this computer):": "{0} kodu (bu bilgisayar):",
+  "You do this only once. The computers then stay connected for good, so add only computers that you own or fully trust.": "Bunu yalnızca bir kez yaparsınız. Bilgisayarlar sonra hep bağlı kalır, bu yüzden yalnızca kendinizin ya da tamamen güvendiğiniz bilgisayarları ekleyin.",
+  "The other computer does not appear?": "Diğer bilgisayar görünmüyor mu?",
+  "Wait 20 seconds. Check that both computers use the same Wi-Fi, not a guest network.": "20 saniye bekleyin. İki bilgisayarın da aynı Wi-Fi'da olduğuna bakın, misafir ağı olmasın.",
+  "If Windows or macOS asks whether AllDrop may use the network, choose Allow.": "Windows ya da macOS, AllDrop ağı kullanabilir mi diye sorarsa İzin Ver'i seçin.",
+  "Turn off any VPN.": "VPN varsa kapatın.",
+  "Or connect by address. The address of this computer:": "Ya da adresle bağlanın. Bu bilgisayarın adresi:",
+  "Connect a phone or a guest": "Telefon ya da misafir bağla",
+  "Connect the phone to the same Wi-Fi, then point its camera at this picture.": "Telefonu aynı Wi-Fi'a bağlayın, sonra kamerasını bu resme tutun.",
+  "Or open this address on it:": "Ya da telefonda şu adresi açın:",
+  "Guest code:": "Misafir kodu:",
+  "The phone warns once that it does not know this address. Choose Advanced or Details, then continue.": "Telefon bir kez bu adresi tanımadığını söyler. Gelişmiş ya da Ayrıntılar'ı seçip devam edin.",
+  "How should phones connect?": "Telefonlar nasıl bağlansın?",
+  "Easy, without a warning": "Kolay, uyarısız",
+  "For your home network. Files to and from phones are not encrypted, so others on the same network could read them.": "Kendi ev ağınız için. Telefonla giden gelen dosyalar şifrelenmez, aynı ağdaki başkaları okuyabilir.",
+  "Encrypted": "Şifreli",
+  "For shared networks, such as at work or in a café. The phone's browser warns once; you choose to continue.": "İş yeri ya da kafe gibi ortak ağlar için. Telefonun tarayıcısı bir kez uyarır, siz devam etmeyi seçersiniz.",
+  "Not encrypted: others on this network could read files to and from phones. Files between computers stay encrypted.": "Şifresiz: bu ağdaki başkaları telefonla giden gelen dosyaları okuyabilir. Bilgisayarlar arasındaki dosyalar şifreli kalır.",
+  "Change how phones connect": "Telefonların bağlanma şeklini değiştir",
+  "Check the warning (for experts)": "Uyarıyı denetle (uzmanlar için)",
+  "The certificate's SHA-256 on the phone must be:": "Telefondaki sertifikanın SHA-256 değeri şu olmalı:",
+  "Close AllDrop": "AllDrop'u kapat",
+  "AllDrop is closed. You can close this window.": "AllDrop kapandı. Bu pencereyi kapatabilirsiniz.",
+  "Connection lost. Check that AllDrop is still running. Reconnecting…": "Bağlantı koptu. AllDrop'un hâlâ açık olduğuna bakın. Yeniden bağlanılıyor…",
+  "The computer that connects the others is busy. Trying again…": "Diğerlerini bağlayan bilgisayar meşgul. Yeniden deneniyor…",
+  "AllDrop was closed or restarted. Open AllDrop again; a new page appears.": "AllDrop kapatıldı ya da yeniden başlatıldı. AllDrop'u tekrar açın, yeni bir sayfa gelir.",
+  "Too many wrong codes. Wait a minute, then try again.": "Çok fazla yanlış kod girildi. Bir dakika bekleyip tekrar deneyin.",
+  "That code is not right. Check it on the computer that runs AllDrop.": "Bu kod doğru değil. AllDrop'un açık olduğu bilgisayardan kontrol edin.",
+  "Too many devices are connected. Try again in a few minutes.": "Çok fazla cihaz bağlı. Birkaç dakika sonra tekrar deneyin.",
+  "Connect": "Bağlan",
+  "Code": "Kod",
+  "Address": "Adres",
+  "Address, such as 192.168.1.20": "Adres, örneğin 192.168.1.20",
+  "Connecting…": "Bağlanıyor…",
+  "Connected. You will not need the code again.": "Bağlandı. Kod bir daha gerekmeyecek.",
+  "That code is not right. Look at the other screen again; the code changes every few minutes.": "Bu kod doğru değil. Diğer ekrana tekrar bakın, kod birkaç dakikada bir değişir.",
+  "No answer. Check that AllDrop is open there and may use the network.": "Yanıt yok. Orada AllDrop'un açık olduğuna ve ağ iznine bakın.",
+  "Type it on the other computer.": "Bunu diğer bilgisayara yazın.",
+  "To add a computer, use the code shown on {0}.": "Bilgisayar eklemek için {0} ekranındaki kodu kullanın.",
+  "{0} found. Look at the screen of {0} and type its code here:": "{0} bulundu. {0} ekranına bakın, oradaki kodu buraya yazın:",
+  "Enter the address and code shown on the other computer:": "Diğer bilgisayarda görünen adresi ve kodu yazın:",
+  "Click to choose files, or drop them here": "Dosya seçmek için tıklayın ya da dosyaları buraya bırakın",
+  "Choose one or more files. Folders cannot be sent; zip them first.": "Bir ya da daha fazla dosya seçin. Klasör gönderilemez, önce zip yapın.",
+  "Could not reach {0}. Check that its AllDrop page is open.": "{0} cihazına ulaşılamadı. Orada AllDrop sayfasının açık olduğuna bakın.",
+  "To {0}": "Alıcı: {0}",
+  "Waiting for {0} to accept. Keep this page open.": "{0} kabul etsin diye bekleniyor. Bu sayfayı açık tutun.",
+  "Sending. Keep this page open.": "Gönderiliyor. Bu sayfayı açık tutun.",
+  "All files sent.": "Bütün dosyalar gönderildi.",
+  "Transfer ended.": "Aktarım sona erdi.",
+  "Cancel": "İptal",
+  "Close": "Kapat",
+  "Remove": "Kaldır",
+  "Sent": "Gönderildi",
+  "Interrupted": "Yarıda kaldı",
+  "File from {0}": "{0} dosya gönderiyor",
+  "{0} wants to send you a file": "{0} size bir dosya göndermek istiyor",
+  "{0} wants to send you {1} files": "{0} size {1} dosya göndermek istiyor",
+  "Save": "Kaydet",
+  "Decline": "Reddet",
+  "Saving…": "Kaydediliyor…",
+  "Saved": "Kaydedildi",
+  "Saved. Look in your Downloads folder.": "Kaydedildi. İndirilenler klasörüne bakın.",
+  "Try again": "Tekrar dene",
+};
+let language = navigator.language;
+try { language = localStorage.getItem("language") || language; } catch {}
+const inTurkish = /^tr\b/i.test(language);
+function t(text, ...values) {
+  return (inTurkish && turkish[text] || text).replace(/\{(\d)\}/g, (_, i) => values[i]);
+}
+document.documentElement.lang = inTurkish ? "tr" : "en";
+for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.textContent);
+$("code").setAttribute("aria-label", t("Code"));
+$("language").textContent = inTurkish ? "English" : "Türkçe";
+$("language").onclick = () => {
+  if (sent.size || received.size) return; // reloading would end the transfers
+  try { localStorage.setItem("language", inTurkish ? "en" : "tr"); } catch {}
+  location.reload();
+};
 
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -131,15 +273,16 @@ function showRoom(joined) {
 }
 $("join").onsubmit = e => { e.preventDefault(); code = $("code").value; join(); };
 async function join() {
+  if (closed) return;
   if (!code && !key) return showRoom(false);
   let r;
   try { r = await fetch("/join", { method: "POST", headers: { "X-Key": key }, body: code }); } catch {
-    status("Connection lost. Check that AllDrop is still running. Reconnecting…");
+    status(t("Connection lost. Check that AllDrop is still running. Reconnecting…"));
     return setTimeout(join, 1000);
   }
   if (r.status === 502) return setTimeout(join, 1000); // the host left; a new one takes over
   if (key && r.status !== 401 && !r.ok) { // full, or a busy host; the owner's key still works
-    status("The computer that connects the others is busy. Trying again…");
+    status(t("The computer that connects the others is busy. Trying again…"));
     return setTimeout(join, 5000);
   }
   if (!r.ok) {
@@ -147,62 +290,88 @@ async function join() {
     code = key = "";
     $("code").value = "";
     try { sessionStorage.clear(); } catch {}
-    status(owner ? "AllDrop was restarted. Use the page that it opened, or start it again to open a new one."
+    status(t(owner ? "AllDrop was closed or restarted. Open AllDrop again; a new page appears."
       : r.status === 429 ? "Too many wrong codes. Wait a minute, then try again."
       : r.status === 401 ? "That code is not right. Check it on the computer that runs AllDrop."
-      : "Too many devices are connected. Try again in a few minutes.");
-    return showRoom(false);
+      : "Too many devices are connected. Try again in a few minutes."));
+    showRoom(false);
+    if (owner) $("join").hidden = $("quit").hidden = true; // a guest code would not help here
+    return;
   }
   ({ token, code } = await r.json());
   try { sessionStorage.setItem(key ? "key" : "code", key || code); } catch {}
   $("shown").textContent = code;
-  $("qr").src = "/qr.svg?token=" + token;
   showRoom(true);
   connect();
 }
 
 // On the owner's page: other computers on this network that need a code.
 const forms = new Map();
+let choosing = false; // how phones connect
+function showChoice(yes) { $("choose").hidden = !yes; $("phones").hidden = !!yes; }
+$("change").onclick = () => { choosing = true; showChoice(true); };
+for (const how of ["plain", "encrypted"]) $(how).onclick = async () => {
+  let ok = false;
+  try { ok = (await fetch("/local/phones", { method: "POST", headers: { "X-Key": key }, body: how })).ok; } catch {}
+  if (!ok) return;
+  choosing = false;
+  $("check").hidden = how !== "encrypted";
+  showChoice(false);
+  connect(); // for the new address
+};
 function connectForm(label, addr) {
   const f = el("form", "", "connect"), row = el("div", "", "actions"), result = el("p", "", "soft");
-  const c = el("input", "", "code"), b = el("button", "Connect", "main"), a = el("input");
+  const c = el("input", "", "code"), b = el("button", t("Connect"), "main"), a = el("input");
   for (const i of [a, c]) { i.type = "text"; i.required = true; i.autocomplete = "off"; i.spellcheck = false; }
   c.maxLength = 6;
-  c.placeholder = "Code";
-  c.setAttribute("aria-label", "Code");
-  a.placeholder = "Address, such as 192.168.1.20";
-  a.setAttribute("aria-label", "Address");
+  c.placeholder = t("Code");
+  c.setAttribute("aria-label", t("Code"));
+  a.placeholder = t("Address, such as 192.168.1.20");
+  a.setAttribute("aria-label", t("Address"));
   a.value = addr;
   if (!addr) row.append(a);
   row.append(c, b);
   result.setAttribute("role", "status");
   f.append(el("p", label), row, result);
+  c.oninput = () => { if (c.value.trim().length === 6 && a.value && !b.disabled) f.requestSubmit(); };
   f.onsubmit = async e => {
     e.preventDefault();
+    if (b.disabled) return;
     b.disabled = true;
-    result.textContent = "Connecting…";
+    result.textContent = t("Connecting…");
     let r = {};
     try { r = await fetch("/local", { method: "POST", headers: { "X-Key": key }, body: JSON.stringify({ addr: a.value, code: c.value }) }); } catch {}
     b.disabled = false;
     c.value = "";
-    result.textContent = r.status === 204 ? "Connected. You will not need the code again."
-      : r.status === 401 ? "That code is not right. Codes change after each use and every few minutes."
-      : "No answer. Check that AllDrop runs there and that its firewall allows it.";
+    result.textContent = t(r.status === 204 ? "Connected. You will not need the code again."
+      : r.status === 401 ? "That code is not right. Look at the other screen again; the code changes every few minutes."
+      : "No answer. Check that AllDrop is open there and may use the network.");
   };
   return f;
 }
 async function look() {
-  if (!key) return; // AllDrop was restarted; this page is no longer the owner's
+  if (!key || closed) return; // AllDrop was restarted; this page is no longer the owner's
   try {
     const r = await fetch("/local", { headers: { "X-Key": key } });
     if (r.ok) {
       const state = await r.json(), list = state.found;
-      $("pair").textContent = state.code || "the one shown on " + state.host;
+      $("whose").textContent = state.code ? t("The code of {0} (this computer):", state.name) : t("To add a computer, use the code shown on {0}.", state.host);
+      $("pair").textContent = state.code;
+      $("where").textContent = state.code && t("Type it on the other computer.");
+      $("address").textContent = state.addr;
+      $("mine").hidden = !state.addr;
+      $("print").textContent = state.print;
+      $("check").hidden = state.phones !== "encrypted";
+      // The computer that connects the others decides for all of them.
+      $("change").hidden = !state.code;
+      showChoice(state.code && (choosing || !state.phones));
+      $("looking").hidden = list.length > 0;
       for (const [addr, f] of forms) if (!list.some(p => p.addr === addr) && !f.contains(document.activeElement)) { f.remove(); forms.delete(addr); }
       for (const p of list) if (!forms.has(p.addr)) {
-        const f = connectForm("Found " + p.name + ". If it is yours, enter the code from its page, under “Add your computer”:", p.addr);
+        const f = connectForm(t("{0} found. Look at the screen of {0} and type its code here:", p.name), p.addr);
         forms.set(p.addr, f);
         $("found").append(f);
+        $("add").open = true;
       }
     }
   } catch {}
@@ -215,12 +384,23 @@ async function begin() {
   } catch {}
   join();
   if (!key) return;
-  $("computers").hidden = $("manual").hidden = false;
-  $("manual").append(connectForm("Enter the address and code shown on that computer:", ""));
+  $("computers").hidden = $("quit").hidden = false;
+  $("manual").append(connectForm(t("Enter the address and code shown on the other computer:"), ""));
   look();
 }
 
+$("quit").onclick = async () => {
+  closed = true;
+  if (source) source.close();
+  try { await fetch("/local/quit", { method: "POST", headers: { "X-Key": key } }); } catch {}
+  try { sessionStorage.clear(); } catch {}
+  $("room").hidden = $("quit").hidden = $("language").hidden = true;
+  status(t("AllDrop is closed. You can close this window."));
+  window.close(); // browsers allow this only in some windows
+};
+
 function connect() {
+  if (closed) return;
   if (source) source.close();
   let opened = false;
   source = new EventSource("/events?token=" + token + "&name=" + encodeURIComponent($("name").value));
@@ -228,7 +408,7 @@ function connect() {
   source.onopen = () => { opened = true; status(""); };
   source.onerror = () => {
     showDevices([]);
-    status("Connection lost. Check that AllDrop is still running. Reconnecting…");
+    status(t("Connection lost. Check that AllDrop is still running. Reconnecting…"));
     if (source.readyState !== EventSource.CLOSED) return;
     if (opened) setTimeout(connect, 300);
     else {
@@ -237,7 +417,11 @@ function connect() {
       setTimeout(join, 300);
     }
   };
-  on("hello", d => { $("link").textContent = d.link; });
+  on("hello", d => {
+    $("link").textContent = d.link;
+    $("risk").hidden = !($("warns").hidden = d.link.startsWith("http:"));
+    $("qr").src = "/qr.svg?token=" + token + "&for=" + encodeURIComponent(d.link); // a new picture for a new address
+  });
   on("devices", showDevices);
   on("offer", showOffer);
   on("pull", upload);
@@ -245,12 +429,17 @@ function connect() {
   on("gone", id => { received.get(id)?.gone(); sent.get(id)?.gone(); });
 }
 
+let others = 0;
 function showDevices(list) {
   $("empty").hidden = list.length > 0;
+  $("send").hidden = !list.length;
+  // The first steps are in the way once a device is connected.
+  if (!others !== !list.length) $("add").open = !list.length;
+  others = list.length;
   $("devices").replaceChildren(...list.map(d => {
     const b = el("button", d.name, "device");
     b.type = "button";
-    b.append(el("small", "Choose files, or drop them here"));
+    b.append(el("small", t("Click to choose files, or drop them here")));
     b.onclick = () => { target = d; $("picker").value = ""; $("picker").click(); };
     b.ondragover = e => { e.preventDefault(); b.classList.add("over"); };
     b.ondragleave = () => b.classList.remove("over");
@@ -289,33 +478,41 @@ function button(text, fn, cls) {
 
 // Sending: offer the files, then upload each one when the receiver asks for it.
 async function offer(to, files) {
-  if (!files.length) return status("Choose one or more files. Folders cannot be sent; zip them first.");
+  if (!files.length) return status(t("Choose one or more files. Folders cannot be sent; zip them first."));
   let id;
   try {
     const r = await post("/offer", JSON.stringify({ to: to.id, files: files.map(f => ({ name: f.name, size: f.size })) }));
     if (!r.ok) throw 0;
     id = (await r.json()).id;
   } catch {
-    return status("Could not reach " + to.name + ". Check that its AllDrop page is open.");
+    return status(t("Could not reach {0}. Check that its AllDrop page is open.", to.name));
   }
   status("");
-  const ui = card($("outbox"), "To " + to.name, files), done = new Set();
-  const note = el("p", "Waiting for " + to.name + " to accept. Keep this page open.", "soft");
+  const ui = card($("outbox"), t("To {0}", to.name), files), done = new Set();
+  const note = el("p", t("Waiting for {0} to accept. Keep this page open.", to.name), "soft");
+  const bar = el("progress"), parts = files.map(() => 0);
+  bar.max = files.reduce((sum, f) => sum + f.size, 0) || 1;
+  bar.value = 0;
+  bar.hidden = true;
   ui.c.insertBefore(note, ui.actions);
-  const cancel = button("Cancel", () => post("/decline?id=" + id));
+  ui.c.insertBefore(bar, ui.actions);
+  const cancel = button(t("Cancel"), () => post("/decline?id=" + id));
   ui.actions.append(cancel);
   sent.set(id, {
     files, rows: ui.rows,
-    started() { note.textContent = "Sending. Keep this page open."; },
+    started() { note.textContent = t("Sending. Keep this page open."); bar.hidden = false; },
+    progress(i, part) { parts[i] = part * files[i].size; bar.value = parts.reduce((a, b) => a + b, 0); },
     finished(i) {
       done.add(i);
       if (done.size < files.length) return;
-      note.textContent = "All files sent.";
-      cancel.textContent = "Close";
+      note.textContent = t("All files sent.");
+      bar.hidden = true;
+      cancel.textContent = t("Close");
     },
     gone() {
-      note.textContent = done.size === files.length ? "All files sent." : "Transfer ended.";
-      cancel.textContent = "Remove";
+      note.textContent = t(done.size === files.length ? "All files sent." : "Transfer ended.");
+      bar.hidden = true;
+      cancel.textContent = t("Remove");
       cancel.onclick = () => { ui.c.remove(); sent.delete(id); };
     },
   });
@@ -327,53 +524,60 @@ function upload(d) {
   s.started();
   x.open("POST", "/put/" + d.pull);
   x.setRequestHeader("X-Token", token);
-  x.upload.onprogress = e => { state.textContent = (e.total ? Math.floor(e.loaded / e.total * 100) : 100) + "%"; };
-  x.onload = () => { if (x.status === 204) { state.textContent = "Sent"; s.finished(d.file); } else state.textContent = "Interrupted"; };
-  x.onerror = () => { state.textContent = "Interrupted"; };
+  x.upload.onprogress = e => {
+    const part = e.total ? e.loaded / e.total : 1;
+    state.textContent = Math.floor(part * 100) + "%";
+    s.progress(d.file, part);
+  };
+  x.onload = () => { if (x.status === 204) { state.textContent = t("Sent"); s.finished(d.file); } else state.textContent = t("Interrupted"); };
+  x.onerror = () => { state.textContent = t("Interrupted"); };
   x.send(f);
 }
 
 // Receiving: the browser downloads each file, one after another.
 function showOffer(d) {
   if (received.has(d.id)) return; // repeated after a reconnect
-  document.title = "File from " + d.from + " – AllDrop";
-  const ui = card($("inbox"), d.from + " wants to send you " + (d.files.length === 1 ? "a file" : d.files.length + " files"), d.files);
+  document.title = t("File from {0}", d.from) + " – AllDrop";
+  const ui = card($("inbox"), t(d.files.length === 1 ? "{0} wants to send you a file" : "{0} wants to send you {1} files", d.from, d.files.length), d.files);
   let queue = [], busy = false, over = false;
   const done = new Set();
   const next = () => {
     if (busy || over || !queue.length) return;
     busy = true;
     const i = queue.shift();
-    ui.rows[i].state.textContent = "Saving…";
+    ui.rows[i].state.textContent = t("Saving…");
     // Not a link with "download": Chrome cancels those when the certificate was
     // accepted by hand. The reply is an attachment, so this page stays open.
     location.href = "/get/" + d.id + "/" + i;
   };
-  const save = button("Save", () => {
+  const save = button(t("Save"), () => {
     document.title = "AllDrop";
     queue = d.files.map((_, i) => i).filter(i => !done.has(i));
     save.disabled = true;
     next();
   }, "main");
-  const close = button("Decline", () => post("/decline?id=" + d.id));
+  const close = button(t("Decline"), () => post("/decline?id=" + d.id));
   ui.actions.append(save, close);
   received.set(d.id, {
     finished(i, ok) {
       busy = false;
-      ui.rows[i].state.textContent = ok ? "Saved" : "Interrupted";
+      ui.rows[i].state.textContent = t(ok ? "Saved" : "Interrupted");
       if (ok) done.add(i);
       if (queue.length) return next();
       save.disabled = false;
-      if (done.size === d.files.length) { save.remove(); close.textContent = "Close"; }
-      else save.textContent = "Try again";
+      if (done.size === d.files.length) {
+        save.remove();
+        ui.c.insertBefore(el("p", t("Saved. Look in your Downloads folder.")), ui.actions);
+        close.textContent = t("Close");
+      } else save.textContent = t("Try again");
     },
     gone() {
       if (over) return;
       over = true;
       if (done.size === d.files.length) return remove();
       save.remove();
-      ui.c.append(el("p", "Transfer ended.", "soft"));
-      close.textContent = "Remove";
+      ui.c.append(el("p", t("Transfer ended."), "soft"));
+      close.textContent = t("Remove");
       close.onclick = remove;
     },
   });

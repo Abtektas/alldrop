@@ -13,6 +13,10 @@ type store struct {
 	Secret  string   `json:"secret"`  // proves to this user's other runs that we are AllDrop; never sent
 	Trusted []string `json:"trusted"` // shared by computers that belong together
 
+	// How phones and guests connect: "plain", "encrypted", or "" before the
+	// owner has chosen, which is encrypted too.
+	Phones string `json:"phones,omitempty"`
+
 	path string
 	mu   sync.Mutex
 }
@@ -78,4 +82,17 @@ func (s *store) trust(keys []string) {
 	if changed {
 		s.save()
 	}
+}
+
+func (s *store) setPhones(how string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Phones = how
+	s.save()
+}
+
+func (s *store) phones() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Phones
 }
