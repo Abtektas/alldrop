@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -20,16 +21,36 @@ var version = "dev"
 
 const defaultPort = 3737
 
+// inApp is set where AllDrop starts without a terminal but cannot know it.
+const inApp = "ALLDROP_IN_APP"
+
 func main() {
 	port := flag.Int("port", defaultPort, "TCP and UDP port; the same on every computer")
 	noOpen := flag.Bool("no-open", false, "do not open the web browser")
 	plain := flag.Bool("http", false, "serve phones without encryption; only for those that refuse the certificate")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	shortcuts := flag.String("shortcuts", "", "add an icon and a right-click menu entry, in \"en\" or \"tr\", or \"remove\" them")
+	flag.Usage = func() {
+		fmt.Fprintln(flag.CommandLine.Output(), "Usage: alldrop [options] [files to send]")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 	windowed := prepare()
 	if *showVersion {
 		fmt.Println("alldrop", version)
 		return
+	}
+	if *shortcuts != "" {
+		if err := setShortcuts(*shortcuts); err != nil {
+			fail(err)
+		}
+		return
+	}
+	var files []string
+	for _, f := range flag.Args() {
+		if path, err := filepath.Abs(f); err == nil {
+			files = append(files, path)
+		}
 	}
 
 	name, _ := os.Hostname()
@@ -49,6 +70,15 @@ func main() {
 	if err != nil {
 		if run := runsHere(*port, keys); run != "" {
 			fmt.Println("AllDrop is already running on this computer.")
+			if len(files) > 0 {
+				fresh, err := handOver(*port, keys, run, files)
+				if err != nil {
+					fail(err)
+				}
+				if !fresh { // the page for the files before these shows them
+					return
+				}
+			}
 			open(run)
 			return
 		}
@@ -61,6 +91,10 @@ func main() {
 
 	n := newNode(name, *port, *plain || keys.phones() == "plain", cert, keys)
 	n.announced = n.describe
+	if len(files) > 0 {
+		n.pick(files)
+	}
+	go updateCopy()
 	// Discovery is a convenience: without it, computers connect by address.
 	if err := n.answerSearches(); err != nil {
 		fmt.Fprintln(os.Stderr, "Warning: automatic discovery is off:", err)

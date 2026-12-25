@@ -8,7 +8,8 @@ import (
 	"os/exec"
 )
 
-func prepare() (windowed bool) { return false }
+// prepare reports whether AllDrop runs without a terminal. Its shortcuts say so.
+func prepare() (windowed bool) { return os.Getenv(inApp) != "" }
 
 func notify(text string) { fmt.Fprintln(os.Stderr, text) }
 

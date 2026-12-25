@@ -38,6 +38,22 @@ jobs:
           done
           test "$(pgrep -x alldrop | wc -l)" -eq 1
           pkill -x alldrop
+          # The menu entry must pass files on, to a copy that stays when this app goes.
+          /tmp/try/AllDrop.app/Contents/MacOS/alldrop -shortcuts en
+          rm -rf /tmp/try
+          codesign --verify --strict ~/Applications/AllDrop.app
+          plutil -lint ~/Library/Services/*.workflow/Contents/*
+          echo hello > "/tmp/my file.txt"
+          for i in 1 2; do
+            automator -i "/tmp/my file.txt" ~/Library/Services/"Send with AllDrop.workflow"
+            sleep 10
+            up
+          done
+          pgrep -fl "Applications/AllDrop.app.*my file.txt"
+          test "$(pgrep -x alldrop | wc -l)" -eq 1
+          pkill -x alldrop
+          ~/Applications/AllDrop.app/Contents/MacOS/alldrop -shortcuts remove
+          test ! -e ~/Library/Services/"Send with AllDrop.workflow"
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -49,6 +65,32 @@ jobs:
           $page = Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'" | Where-Object CommandLine -Match "--app=http://127.0.0.1:3737/"
           if (!$page) { throw "the page did not open in its own window" }
           Stop-Process -Name try
+          # The menu entry and the icon must start a copy, with the file.
+          function Shortcuts($how) {
+            $p = Start-Process ./try.exe "-shortcuts",$how -PassThru
+            if (!$p.WaitForExit(30000)) { $p.Kill(); throw "-shortcuts $how does not end" }
+            if ($p.ExitCode -ne 0) { throw "-shortcuts $how failed" }
+          }
+          Shortcuts en
+          $copy = "$env:LOCALAPPDATA\AllDrop\AllDrop.exe"
+          $dir = (New-Item -ItemType Directory "$env:RUNNER_TEMP\my files").FullName
+          "hello" > "$dir\one file.txt"
+          $item = (New-Object -ComObject Shell.Application).NameSpace($dir).ParseName("one file.txt")
+          $item.Verbs() | ForEach-Object Name
+          if (!(@($item.Verbs() | ForEach-Object Name) -contains "Send with AllDrop")) { throw "the menu has no entry" }
+          $icon = [Environment]::GetFolderPath("Desktop") + "\AllDrop.lnk"
+          if ((New-Object -ComObject WScript.Shell).CreateShortcut($icon).TargetPath -ne $copy) { throw "wrong icon" }
+          foreach ($start in { $item.InvokeVerb("AllDrop") }, { Start-Process $icon "`"$dir\one file.txt`"" }) {
+            & $start
+            Start-Sleep 12
+            $run = @(Get-CimInstance Win32_Process -Filter "Name = 'AllDrop.exe'")
+            $run.CommandLine
+            if ($run.Count -ne 1 -or $run[0].CommandLine -notlike "*one file.txt*") { throw "AllDrop did not get the file" }
+            Stop-Process -Name AllDrop
+            Start-Sleep 1
+          }
+          Shortcuts remove
+          if ((Test-Path $icon) -or (Test-Path $copy) -or (Test-Path "HKCU:\Software\Classes\``*\shell\AllDrop")) { throw "shortcuts remain" }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test

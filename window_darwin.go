@@ -1,15 +1,13 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 	"syscall"
 )
-
-// inApp is set for the copy that AllDrop.app leaves running.
-const inApp = "ALLDROP_IN_APP"
 
 // prepare reports whether AllDrop runs without a terminal. macOS does not start
 // an app again while it runs, so a second double click would not bring the page
@@ -19,10 +17,10 @@ func prepare() (windowed bool) {
 		return true
 	}
 	path, err := os.Executable()
-	if err != nil || !strings.Contains(path, ".app/Contents/MacOS/") || len(os.Args) > 1 {
+	if err != nil || !strings.Contains(path, ".app/Contents/MacOS/") || flag.NFlag() > 0 {
 		return false
 	}
-	cmd := exec.Command(path)
+	cmd := exec.Command(path, os.Args[1:]...) // perhaps with files
 	cmd.Env = append(os.Environ(), inApp+"=1")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if cmd.Start() != nil {

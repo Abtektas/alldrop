@@ -308,7 +308,9 @@ func (h *hub) nameFor(d *device, chosen string) string {
 		}
 		taken := false
 		for _, o := range h.devices {
-			taken = taken || o != d && strings.EqualFold(o.name, name)
+			// A computer's closed page does not keep its name from the next one.
+			closed := !d.guest && !o.guest && o.addr == d.addr && o.events == nil
+			taken = taken || o != d && !closed && strings.EqualFold(o.name, name)
 		}
 		if !taken {
 			return name

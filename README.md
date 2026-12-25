@@ -2,13 +2,23 @@
 
 Send files between computers on the same network: Linux to Windows, Windows to macOS, macOS to Linux. Like AirDrop, for every system.
 
-One small program per computer. No installation, no account, no internet connection, no cloud. Phones and tablets can join too, with only a web browser.
+One small program per computer. No installation needed, no account, no internet connection, no cloud. Phones and tablets can join too, with only a web browser.
 
 ## Use it
 
 1. Double-click AllDrop on each computer. Its page opens, and the computers find each other.
 2. The first time, each page shows its own code. Type the code of one computer on the other; one direction is enough. After that they connect by themselves.
 3. Click a computer and choose files, or drop them on it. Then choose *Save* on the other side.
+
+**Faster: send with a right click.** Choose *Send with a right click* on AllDrop's page once. After that:
+
+| System | To send files |
+|---|---|
+| Windows | Drop them on the AllDrop icon on the desktop. Or right-click them and choose *Send with AllDrop*; on Windows 11 it is under *Show more options* |
+| macOS, with the Mac app | Right-click them in the Finder and choose *Send with AllDrop*, under *Quick Actions* or *Services* |
+| Linux | The same in the file managers of GNOME (under *Scripts*) and KDE |
+
+AllDrop starts if necessary and shows the files; click the device that should get them. AllDrop must be open on the other computer too. The shortcuts start a copy of AllDrop in your user folder, so you can delete the download. The firewall or macOS may ask its questions once more for this copy. *Remove shortcuts* at the bottom of the page takes them away again; on a Mac, the copy in your *Applications* folder may stay.
 
 Keep the AllDrop page open on both computers while you send. To stop AllDrop, choose *Close AllDrop*; on Windows and with the Mac app it also stops two minutes after you close its page. The page is in English or Turkish. It does not matter which computer starts first or stops: the others stay connected.
 
@@ -45,7 +55,10 @@ Requires Windows 10, macOS 13 or Linux kernel 3.2, or newer.
 | `-port 3737` | TCP and UDP port; use the same on every computer |
 | `-http` | Serve phones without encryption, like the *easy* choice on the page |
 | `-no-open` | Do not open the browser; print the link to this computer's page instead |
+| `-shortcuts en` | Add the icon and the right-click entry; `tr` for Turkish, `remove` to take them away |
 | `-version` | Print the version |
+
+Files after the options are shown on the page, ready to send: `alldrop photo.jpg`.
 
 ## Security
 
@@ -74,9 +87,9 @@ Found a security problem? Please report it privately with *Report a vulnerabilit
 
 ## Project status
 
-As of 25 December 2026, v0.7.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0 has only been tried on simulated computers.
+As of 25 December 2026, v0.8.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0 and sending with a right click, new in v0.8.0, have only been tried on simulated computers.
 
-**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
+**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
 
 **Tested**
 
@@ -88,17 +101,19 @@ As of 25 December 2026, v0.7.0. AllDrop works in every test so far, but it is yo
 | The program starts and shows its page | v0.3.0 on a real Mac |
 | A double click on the Windows program and the Mac app, without a terminal | On GitHub's Windows and macOS computers for every change |
 | The page: pairing, 30 MB in both directions, a phone's browser with and without encryption, closing | v0.6.0, and again after its redesign, two simulated computers on Linux, in Chromium |
+| Sending with a right click, new in v0.8.0 | The page with 30 MB, two simulated computers on Linux, in Chromium. On GitHub's Windows and macOS computers for every change: the menu entry starts AllDrop with the file |
 | Sending files between a real Windows computer and a real Mac | v0.6.0, by the owner on 24 December 2026. The direction and the file sizes were not recorded |
 
 **Not tested yet**
 
+- [ ] Sending with a right click on real computers, and in the file managers of GNOME and KDE
 - [ ] The redesigned page of v0.7.0 on real computers
 - [ ] Sending to or from a real Linux computer, and between two real computers with the same system
 - [ ] How the Windows program and the Mac app start on a real computer, with their questions about the network. The transfer above worked, but these steps were not recorded. On the one real Windows computer tried, v0.5.1 showed only its terminal window and no page. The cause is unknown; v0.6.0 starts in a different way, but it is not recorded whether its page opened there by itself
 - [ ] A real iPhone, iPad or Android device, and any browser other than Chromium
 - [ ] Very large files, slow or unstable Wi-Fi, and a computer that goes to sleep during a transfer
 
-**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 were reviewed too, in a small review of only the changed code. It found two minor holes, fixed in v0.7.0: a one-time link that other users of a Mac could see if the browser did not open, and a guest code that stayed valid after phones were switched from *easy* to *encrypted*. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
+**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 were reviewed too, in a small review of only the changed code. It found two minor holes, fixed in v0.7.0: a one-time link that other users of a Mac could see if the browser did not open, and a guest code that stayed valid after phones were switched from *easy* to *encrypted*. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. The changes in v0.7.0 and v0.8.0 have not had a separate review. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
 
 **Known limits**
 
@@ -119,7 +134,7 @@ A proposed order, not a promise; there are no dates.
 **Next: prove that it works on real devices**
 
 - [x] Send files between a real Windows computer and a real Mac
-- [ ] Try the redesigned page of v0.7.0 on real computers
+- [ ] Try the redesigned page of v0.7.0 and the right click of v0.8.0 on real computers
 - [ ] Send files to and from a real Linux computer
 - [ ] Find out whether the page opens on the Windows computer where v0.5.1 showed only a terminal
 - [ ] Try a real iPhone and a real Android phone, with both the *easy* and the *encrypted* choice
@@ -128,7 +143,10 @@ A proposed order, not a promise; there are no dates.
 
 **Then: what is missing most when sending**
 
+- [x] Send with a right click or by dropping files on an icon, in v0.8.0
 - [ ] Continue an interrupted file instead of starting again
+- [ ] A desktop icon on Windows for each person, which sends a dropped file straight to them
+- [ ] Start with the computer, and show a notification when a file arrives
 - [ ] Send folders without zipping them first
 - [ ] Test very large files, unstable Wi-Fi and sleeping computers
 
