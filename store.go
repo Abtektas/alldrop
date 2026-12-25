@@ -139,6 +139,18 @@ func (s *store) remember(people []person) {
 	}
 }
 
+// forget takes a computer off the list. It still belongs with this one, so it
+// comes back when it is connected again.
+func (s *store) forget(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old := len(s.People)
+	s.People = slices.DeleteFunc(s.People, func(p person) bool { return p.ID == id })
+	if len(s.People) != old {
+		s.save()
+	}
+}
+
 func (s *store) keys() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

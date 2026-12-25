@@ -7,7 +7,7 @@ One small program per computer. No installation needed, no account, no cloud, an
 ## Use it
 
 1. Double-click AllDrop on each computer. Its page opens, and the computers find each other.
-2. The first time, each page shows its own code. Type the code of one computer on the other; one direction is enough. After that they connect by themselves, and stay on the page as *Offline* while AllDrop is closed there.
+2. The first time, each page shows its own code. Type the code of one computer on the other; one direction is enough. After that they connect by themselves, and stay on the page as *Offline* while AllDrop is closed there. Click an offline computer to remove it from the list.
 3. Click a computer and choose files, or drop them on it. Then choose *Save* on the other side.
 
 **Received files** always go to the folder *AllDrop* in your documents. Under *Settings* you can take the desktop instead, or any other folder. AllDrop never replaces a file that is there already; the new one gets a number. If it cannot use the folder, for example because a disk is not connected, the browser saves the files among its downloads, and the page says so. Phones and guests always use their browser's downloads.
@@ -111,7 +111,7 @@ Found a security problem? Please report it privately with *Report a vulnerabilit
 
 As of 25 December 2026, v0.11.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0, sending with a right click, new in v0.8.0, waiting in the background and icons per person, new in v0.9.0, updating with one click, new in v0.10.0, and everything new in v0.11.0 have only been tried on simulated computers.
 
-**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.11.0: more colors, an animal and a color for each person, one question at a time when several transfers arrive, a history, a fixed folder for received files, notifications of the system, and added computers that stay on the page as *Offline* and reconnect without a code. New in v0.10.1: the sender sees clearly when a transfer is declined or fails. New in v0.10.0: updating with one click. New in v0.9.0: starting with the computer and waiting in the background, and on Windows a desktop icon per person. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
+**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. After v0.11.0: removing an offline computer from the page. New in v0.11.0: more colors, an animal and a color for each person, one question at a time when several transfers arrive, a history, a fixed folder for received files, notifications of the system, and added computers that stay on the page as *Offline* and reconnect without a code. New in v0.10.1: the sender sees clearly when a transfer is declined or fails. New in v0.10.0: updating with one click. New in v0.9.0: starting with the computer and waiting in the background, and on Windows a desktop icon per person. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
 
 **Tested**
 
@@ -148,7 +148,7 @@ As of 25 December 2026, v0.11.0. AllDrop works in every test so far, but it is y
 
 - An interrupted file starts again from the beginning.
 - Folders cannot be sent; zip them first.
-- An added computer cannot be removed from the page one by one; see *To make a computer forget the others* above.
+- Removing an offline computer from the page only tidies the list: it still knows the shared keys, and comes back when it connects again. See *To make a computer forget the others* above.
 - The AllDrop page must stay open while files are sent. To receive, AllDrop must be open or wait in the background.
 - Computers find each other over IPv4 only.
 - The programs are not signed, so Windows and macOS may warn.
@@ -181,7 +181,7 @@ A proposed order, not a promise; there are no dates.
 - [x] Update AllDrop with one click on its page, in v0.10.0
 - [x] Save received files in a folder of your choice, with notifications and a history, in v0.11.0
 - [x] Keep added computers on the page while they are closed, in v0.11.0
-- [ ] Remove one added computer from the page
+- [x] Remove an offline computer from the page, after v0.11.0
 - [ ] Send folders without zipping them first
 - [ ] Test very large files, unstable Wi-Fi and sleeping computers
 

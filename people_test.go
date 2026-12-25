@@ -66,6 +66,29 @@ func TestPeopleStay(t *testing.T) {
 	}
 }
 
+// The owner can take a computer off the list. It needs no code to come back.
+func TestForgetPerson(t *testing.T) {
+	a, b := testNode(t, "A"), testNode(t, "B")
+	addrA, _ := start(t, a)
+	addrB, stopB := start(t, b)
+	if err := b.join(addrA, a.pairing.codes()[0]); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := request(t, "POST", "http://"+addrB+"/local/forget", a.store.computer()); c != 403 || names(b.store) != "A" {
+		t.Error("removed without the owner's key: ", c)
+	}
+	if c, _ := request(t, "POST", "http://"+addrB+"/local/forget", a.store.computer(), "X-Key", b.ownerKey); c != 204 || names(b.store) != "" {
+		t.Error("not removed: ", c, names(b.store))
+	}
+	stopB()
+	if b = again(b); names(b.store) != "" {
+		t.Error("back after a restart: ", names(b.store))
+	}
+	if err := b.join(addrA, ""); err != nil || names(b.store) != "A" {
+		t.Error("not back after connecting: ", err, names(b.store))
+	}
+}
+
 // A host that restarts quickly answers like before, with the same certificate.
 // Its members must notice that it has forgotten them, and join again.
 func TestHostRestartsQuickly(t *testing.T) {
