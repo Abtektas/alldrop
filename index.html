@@ -6,16 +6,16 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b6e4f'/%3E%3Cpath d='M32 14v26M20 30l12 12 12-12M16 50h32' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <title>AllDrop</title>
 <style>
-:root { color-scheme: light dark; --bg: #eef4f1; --glow: #d3eadf; --card: #fff; --text: #14211b; --soft: #55665e; --line: #d3ded8; --accent: #0b6e4f; --tint: #e1f1ea; --on: #fff; --bad: #b3261e; --shade: 0 2px 4px #0b3d2c0f, 0 12px 32px #0b3d2c14 }
-@media (prefers-color-scheme: dark) { :root { --bg: #0e1412; --glow: #16342a; --card: #19211e; --text: #e8eeeb; --soft: #a3b3ac; --line: #33403a; --accent: #5fd0a5; --tint: #1d3a30; --on: #08261b; --bad: #ff9a90; --shade: 0 12px 32px #0006 } }
+:root { color-scheme: light dark; --bg: #f4f6ff; --glow1: #cddcff; --glow2: #ffdbe9; --glow3: #cff5e8; --card: #fff; --text: #1a2040; --soft: #59617f; --line: #dbe1f3; --accent: #3056dd; --tint: #e5ebff; --on: #fff; --good: #0f7a56; --bad: #b3261e; --blue: #2f6bea; --pink: #d6336c; --amber: #c76a00; --violet: #7a45d6; --shade: 0 1px 3px #1a204014, 0 10px 28px #1a204012 }
+@media (prefers-color-scheme: dark) { :root { --bg: #0f1226; --glow1: #1f2d63; --glow2: #43203f; --glow3: #12392f; --card: #1a1f3a; --text: #eceeff; --soft: #abb2d1; --line: #333b62; --accent: #93aaff; --tint: #283160; --on: #0d1233; --good: #63d6ab; --bad: #ff9a90; --blue: #82b0ff; --pink: #ff8fb8; --amber: #ffb65c; --violet: #c0a0ff; --shade: 0 10px 28px #0006 } }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
-body { margin: 0; min-height: 100vh; background: radial-gradient(900px 480px at 50% -80px, var(--glow), transparent) no-repeat var(--bg); color: var(--text); font: 18px/1.5 system-ui, sans-serif }
+body { margin: 0; min-height: 100vh; background: radial-gradient(640px 420px at 8% -40px, var(--glow1), transparent), radial-gradient(560px 400px at 96% 0, var(--glow2), transparent), radial-gradient(700px 420px at 50% 100%, var(--glow3), transparent), var(--bg); background-attachment: fixed; color: var(--text); font: 18px/1.5 system-ui, sans-serif }
 main { display: flex; flex-direction: column; min-height: 100vh; max-width: 640px; margin: 0 auto; padding: 20px 16px 16px }
 header { display: flex; align-items: center; justify-content: space-between; gap: 16px }
 h1 { display: flex; align-items: center; gap: 10px; font-size: 22px; margin: 0 }
 h1 svg { width: 36px; height: 36px }
-h2 { font-size: 28px; line-height: 1.25; margin: 0 0 8px; text-align: center; text-wrap: balance }
+h2 { font-size: 26px; line-height: 1.25; margin: 0 0 8px; text-align: center; text-wrap: balance }
 p { margin: 8px 0 }
 .soft { color: var(--soft) }
 .center { text-align: center }
@@ -27,26 +27,27 @@ button:hover { border-color: var(--accent) }
 button:disabled { opacity: .55; cursor: default }
 .main { background: var(--accent); border-color: var(--accent); color: var(--on) }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
-#room { margin-top: 32px }
+#room { margin-top: 28px }
 #status { margin: 20px 0 0; padding: 12px 16px; border-radius: 16px; background: var(--card); color: var(--bad); font-weight: 600; text-align: center }
 #status.calm { color: var(--text) }
-.card { background: var(--card); border-radius: 24px; padding: 24px; margin-top: 20px; box-shadow: var(--shade) }
+.card { background: var(--card); border-radius: 20px; padding: 20px 24px; margin-top: 20px; box-shadow: var(--shade) }
 
-#devices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 16px }
-.device { display: flex; flex-direction: column; align-items: center; width: 190px; padding: 16px 8px; border: 2px solid transparent; border-radius: 24px; background: none; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere }
-.icon { display: grid; place-items: center; flex: none; width: 112px; height: 112px; margin-bottom: 12px; border-radius: 50%; background: var(--accent); color: var(--on); box-shadow: var(--shade); transition: transform .15s }
-.icon svg { width: 56px; height: 56px }
+#devices { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 20px }
+.device { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 164px; padding: 18px 10px 14px; border: 2px solid transparent; border-radius: 20px; background: var(--card); box-shadow: var(--shade); font-size: 18px; line-height: 1.3; overflow-wrap: anywhere }
+.device small { font-size: 14px; font-weight: 400; color: var(--soft) }
+.device:hover { border-color: var(--c) }
+.device.over, .dropping .device { border: 2px dashed var(--c); background: var(--tint) }
+.avatar { display: grid; place-items: center; flex: none; width: 68px; height: 68px; margin-bottom: 6px; border-radius: 50%; background: var(--c); font: 36px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif }
+.small.avatar { width: 40px; height: 40px; margin: 0; font-size: 21px }
+.icon { display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--on) }
 .icon svg, .plus svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
-.device:hover { border-color: transparent }
-.device:hover .icon, .device.over .icon, .dropping .icon { transform: scale(1.07) }
-.device.over, .dropping .device { border: 2px dashed var(--accent); background: var(--tint) }
 
-#searching { position: relative; display: grid; place-items: center; height: 170px }
-#searching .icon { margin: 0; width: 88px; height: 88px }
-#searching .icon svg { width: 44px; height: 44px }
-#searching::before, #searching::after { content: ""; position: absolute; width: 88px; height: 88px; border-radius: 50%; border: 2px solid var(--accent); animation: ring 3s ease-out infinite }
+#searching { position: relative; display: grid; place-items: center; height: 130px }
+#searching .icon { width: 64px; height: 64px }
+#searching .icon svg { width: 32px; height: 32px }
+#searching::before, #searching::after { content: ""; position: absolute; width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--accent); animation: ring 3s ease-out infinite }
 #searching::after { animation-delay: 1.5s }
-@keyframes ring { from { transform: none; opacity: .6 } to { transform: scale(2.1); opacity: 0 } }
+@keyframes ring { from { transform: none; opacity: .6 } to { transform: scale(2); opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
 
 .code { --cell: 44px; width: calc(var(--cell) * 6 + 22px); height: 60px; padding: 0 0 0 calc((var(--cell) - 6px - 1ch) / 2) !important; border: 0 !important; border-radius: 10px !important; font: 700 30px/1 ui-monospace, Consolas, monospace !important; letter-spacing: calc(var(--cell) - 1ch); text-transform: uppercase; background: repeating-linear-gradient(90deg, var(--tint) 0 calc(var(--cell) - 6px), transparent calc(var(--cell) - 6px) var(--cell)) 0 0 / calc(var(--cell) * 6) 100% no-repeat !important }
@@ -60,11 +61,17 @@ button:disabled { opacity: .55; cursor: default }
 .or { display: flex; align-items: center; gap: 12px; margin: 20px 0; color: var(--soft) }
 .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line) }
 
-#inbox:not(:empty) { position: fixed; inset: 0; z-index: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 16px; background: #06120db3 }
+#inbox:not(:empty) { position: fixed; inset: 0; z-index: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 16px; background: #0b0f24b3 }
 #inbox .card { width: 100%; max-width: 460px; margin: 0; text-align: center }
 #inbox .card:first-child { margin-top: auto }
-#inbox .card:last-child { margin-bottom: auto }
-#inbox .card + .card { margin-top: 16px }
+#inbox .card:first-child { margin-bottom: auto }
+#inbox .card + .card { display: none }
+#inbox .avatar { margin: 0 auto 12px }
+#inbox .actions .main { background: var(--good); border-color: var(--good) }
+#outbox .head { display: flex; align-items: center; gap: 12px }
+#outbox .files { max-height: 150px }
+#outbox .card { transition: opacity .4s }
+#outbox .card.leaving { opacity: 0 }
 #inbox .title { font-size: 24px; line-height: 1.3 }
 #inbox .actions { justify-content: center }
 #inbox .actions button { flex: 1; min-height: 60px; font-size: 20px }
@@ -75,7 +82,7 @@ button:disabled { opacity: .55; cursor: default }
 .row + .row { border-top: 1px solid var(--line) }
 .row > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere }
 .row .soft { white-space: nowrap; font-variant-numeric: tabular-nums }
-.done { color: var(--accent); font-weight: 600 }
+.done { color: var(--good); font-weight: 600 }
 .done::before { content: "✓ " }
 .bad { color: var(--bad); font-size: 20px; font-weight: 600 }
 .bad::before { content: "✕ " }
@@ -83,11 +90,25 @@ button:disabled { opacity: .55; cursor: default }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px }
 progress { width: 100%; height: 12px; accent-color: var(--accent) }
 
-#more { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 32px }
-.plus { display: flex; align-items: center; gap: 10px }
-.plus svg { width: 24px; height: 24px; color: var(--accent) }
-#icons { display: contents }
-.plus[aria-pressed=true], .plus[aria-expanded=true] { background: var(--tint); border-color: var(--accent) }
+#more { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 28px }
+.plus { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 6px 11px; font-size: 15px }
+.plus svg { flex: none; width: 20px; height: 20px; color: var(--c, var(--accent)) }
+.plus[aria-pressed=true], .plus[aria-expanded=true] { background: var(--tint); border-color: var(--c, var(--accent)) }
+#add, #shortcut { --c: var(--blue) }
+#invite, #icons { --c: var(--pink) }
+#log, #autostart { --c: var(--violet) }
+#set, #lookup { --c: var(--amber) }
+#settings .plus { width: 100%; margin-top: 10px; padding: 10px 16px; border-radius: 14px; text-align: left; font-size: 17px }
+
+.day { margin: 20px 0 4px; font-size: 15px; font-weight: 600; color: var(--soft) }
+.entry { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line) }
+.entry > div { flex: 1; min-width: 0 }
+.entry b, .entry summary { display: block; padding: 0; color: var(--text); font-weight: 600; overflow-wrap: anywhere }
+.entry summary::after { content: " ▾"; color: var(--soft) }
+.entry ul { font-size: 16px }
+.entry small { display: block; font-size: 15px; color: var(--soft); overflow-wrap: anywhere }
+.entry .result { flex: none; text-align: right; font-size: 15px }
+.entry .result span { font-size: 15px }
 .option { display: block; width: 100%; margin-top: 12px; padding: 16px 20px; border-radius: 16px; text-align: left }
 .option small { display: block; font-size: 16px; font-weight: 400; color: var(--soft) }
 .join { display: flex; flex-wrap: wrap; gap: 20px; align-items: center }
@@ -110,6 +131,10 @@ footer button:hover { color: var(--text); text-decoration: underline }
   <symbol id="computer" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
   <symbol id="power" viewBox="0 0 24 24"><path d="M12 3v8M7 6.500a7.500 7.500 0 1 0 10 0"/></symbol>
   <symbol id="pointer" viewBox="0 0 24 24"><path d="M6 3l12 10-6 1-3 6z"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></symbol>
+  <symbol id="broom" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
   <symbol id="mobile" viewBox="0 0 24 24"><rect x="6.500" y="2.500" width="11" height="19" rx="2.500"/><path d="M11 18.500h2"/></symbol>
 </svg>
 <main>
@@ -169,12 +194,27 @@ footer button:hover { color: var(--text); text-decoration: underline }
   <div id="more">
     <button type="button" id="add" class="plus" aria-controls="computers" hidden><svg aria-hidden="true"><use href="#computer"/></svg><span data-t>Add a computer</span></button>
     <button type="button" id="invite" class="plus" aria-controls="phone"><svg aria-hidden="true"><use href="#mobile"/></svg><span data-t>Phone or guest</span></button>
-    <button type="button" id="shortcut" class="plus" hidden><svg aria-hidden="true"><use href="#pointer"/></svg><span data-t>Send with a right click</span></button>
-    <button type="button" id="autostart" class="plus" aria-pressed="false" hidden><svg aria-hidden="true"><use href="#power"/></svg><span></span></button>
-    <div id="icons"></div>
+    <button type="button" id="log" class="plus" aria-controls="history"><svg aria-hidden="true"><use href="#clock"/></svg><span data-t>History</span></button>
+    <button type="button" id="set" class="plus" aria-controls="settings" hidden><svg aria-hidden="true"><use href="#sliders"/></svg><span data-t>Settings</span></button>
   </div>
 
   <p id="open" class="soft center" hidden data-t>Phones connect without encryption. Good at home, but not on a shared network.</p>
+
+  <section id="history" class="card" hidden>
+    <h2 data-t>History</h2>
+    <p id="nothing" class="soft center" data-t>Nothing has been sent or received yet.</p>
+    <div id="entries"></div>
+    <div class="actions"><button type="button" id="forget" data-t>Clear the history</button></div>
+  </section>
+
+  <section id="settings" class="card" hidden>
+    <h2 data-t>Settings</h2>
+    <button type="button" id="shortcut" class="plus" hidden><svg aria-hidden="true"><use href="#pointer"/></svg><span data-t>Send with a right click</span></button>
+    <button type="button" id="autostart" class="plus" aria-pressed="false" hidden><svg aria-hidden="true"><use href="#power"/></svg><span></span></button>
+    <div id="icons"></div>
+    <button type="button" id="lookup" class="plus" hidden><svg aria-hidden="true"><use href="#refresh"/></svg><span data-t>Check for updates</span></button>
+    <button type="button" id="unshortcut" class="plus" hidden><svg aria-hidden="true"><use href="#broom"/></svg><span data-t>Remove shortcuts</span></button>
+  </section>
 
   <section id="phone" class="card" hidden>
     <div id="choose" hidden>
@@ -199,8 +239,6 @@ footer button:hover { color: var(--text); text-decoration: underline }
 
   <footer>
     <button type="button" id="language"></button>
-    <button type="button" id="lookup" hidden data-t>Check for updates</button>
-    <button type="button" id="unshortcut" hidden data-t>Remove shortcuts</button>
     <button type="button" id="quit" hidden data-t>Close AllDrop</button>
   </footer>
 </main>
@@ -217,6 +255,23 @@ const turkish = {
   "Click a device to choose files, or drop files on it.": "Dosya seçmek için cihaza tıklayın ya da dosyaları üstüne bırakın.",
   "Tap a device to choose files.": "Dosya seçmek için cihaza dokunun.",
   "Phones connect without encryption. Good at home, but not on a shared network.": "Telefonlar şifresiz bağlanıyor. Evde sorun değil, ortak ağda kullanmayın.",
+  "History": "Geçmiş",
+  "Settings": "Ayarlar",
+  "Nothing has been sent or received yet.": "Henüz bir şey gönderilmedi ya da alınmadı.",
+  "Clear the history": "Geçmişi temizle",
+  "Today": "Bugün",
+  "Yesterday": "Dün",
+  "{0} and {1} more": "{0} ve {1} dosya daha",
+  "From {0}": "Gönderen: {0}",
+  "Received": "Alındı",
+  "Not received": "Alınamadı",
+  "Declined": "Reddedildi",
+  "Cancelled": "İptal edildi",
+  "{0} of {1} files": "{1} dosyadan {0} tanesi",
+  "Computer": "Bilgisayar",
+  "Phone": "Telefon",
+  "Guest": "Misafir",
+  "{0} more waiting": "{0} istek daha bekliyor",
   "Connect your other computer": "Diğer bilgisayarınızı bağlayın",
   "Open AllDrop on the other computer too, on the same Wi-Fi. It appears here by itself.": "Diğer bilgisayarda da AllDrop'u açın, aynı Wi-Fi'da olsun. Burada kendiliğinden görünür.",
   "or": "ya da",
@@ -440,11 +495,14 @@ async function join() {
 const forms = new Map();
 function expand(button, panel, yes) { $(panel).hidden = !yes; $(button).setAttribute("aria-expanded", !!yes); }
 function showComputers(yes) { if (key) expand("add", "computers", yes); }
-$("add").onclick = () => { showComputers($("computers").hidden); expand("invite", "phone", false); };
-$("invite").onclick = () => {
-  expand("invite", "phone", $("phone").hidden);
-  if (others) showComputers(false);
-  $("phone").scrollIntoView({ block: "nearest" });
+// One panel at a time, below the buttons.
+const panels = { add: "computers", invite: "phone", log: "history", set: "settings" };
+for (const [button, panel] of Object.entries(panels)) $(button).onclick = () => {
+  const yes = $(panel).hidden;
+  for (const [b, p] of Object.entries(panels)) if (b !== "add") expand(b, p, yes && b === button);
+  if (others || button === "add") showComputers(yes && button === "add");
+  if (panel === "history") showHistory();
+  if (yes) $(panel).scrollIntoView({ block: "nearest" });
 };
 let told = false; // that some items cannot be sent
 let choosing = false; // how phones connect
@@ -520,12 +578,12 @@ async function offerWaiting(to) {
 }
 
 async function setUp(path, how, text, ...values) {
-  $("more").inert = $("unshortcut").disabled = true;
+  $("settings").inert = true;
   try {
     const r = await local(path, how);
     if (r.ok) status(t(text, ...values), true); else status(t("That did not work: {0}", await r.text()));
   } catch {}
-  $("more").inert = $("unshortcut").disabled = false;
+  $("settings").inert = false;
   $("status").scrollIntoView({ block: "nearest" });
 }
 $("autostart").onclick = () => $("autostart").getAttribute("aria-pressed") === "true"
@@ -539,8 +597,10 @@ function showIcons(icons) {
   iconsFor = names.join("\n");
   $("icons").replaceChildren(...names.map(name => {
     const label = t("Send to {0}", name);
-    return button(t("Desktop icon for {0}", name), () => setUp("icon", JSON.stringify({ to: name, label }),
+    const b = button("", () => setUp("icon", JSON.stringify({ to: name, label }),
       "Done. Drop files on the icon “{0}” on your desktop to send them straight to that device.", label), "plus");
+    b.append(avatar(name, true), el("span", t("Desktop icon for {0}", name)));
+    return b;
   }));
 }
 let system = "";
@@ -632,6 +692,7 @@ async function look() {
       if (receiver && waiting.length) offerWaiting(receiver);
       showIcons(state.icons);
       $("autostart").hidden = !state.shortcuts;
+      $("set").hidden = !state.shortcuts && !state.updates;
       $("autostart").setAttribute("aria-pressed", state.autostart);
       $("autostart").lastChild.textContent = t(state.autostart ? "Starts with the computer" : "Start with the computer");
       if (state.skipped && !told) status(t("Some items cannot be sent. Zip folders first."));
@@ -723,15 +784,30 @@ function connect() {
 let news = updated ? t("AllDrop is updated to {0}.", updated) : "";
 let others = 0, only = null, online = [];
 function shownName(name) { return name.replace(/ \(guest( \d+)?\)$/, (_, n) => " (" + t("guest") + (n || "") + ")"); }
-function icon(name) {
-  const box = el("span", "", "icon"), ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg"), use = document.createElementNS(ns, "use");
-  svg.setAttribute("aria-hidden", "true");
-  use.setAttribute("href", /iPhone|iPad|Android|phone|telefon/i.test(name) ? "#mobile" : "#computer");
-  svg.append(use);
-  box.append(svg);
-  return box;
+// Everyone gets an animal and a colour. They are kept, so that people stay easy
+// to recognize, and two differ as long as there are enough.
+const looks = [["🦊", "#ffd0a8"], ["🐳", "#a9d5ff"], ["🐸", "#bdebb0"], ["🦄", "#f3c4f5"], ["🐥", "#ffe58a"], ["🐙", "#ffb9c6"],
+  ["🐨", "#c9d2e3"], ["🦋", "#b3c2ff"], ["🐢", "#a5e8d3"], ["🦁", "#f8cf7e"], ["🐼", "#e3dcf7"], ["🐞", "#ffb3a7"]];
+let kept = {};
+try { kept = JSON.parse(localStorage.getItem("looks")) || {}; } catch {}
+function lookOf(name) {
+  if (!Object.hasOwn(kept, name)) {
+    let n = 0;
+    for (const c of name) n = (n * 31 + c.codePointAt(0)) % 9973;
+    const used = Object.values(kept);
+    const free = looks.map((_, i) => (n + i) % looks.length).find(i => !used.includes(i));
+    kept[name] = free ?? n % looks.length;
+    try { localStorage.setItem("looks", JSON.stringify(kept)); } catch {}
+  }
+  return looks[kept[name]] || looks[0];
 }
+function avatar(name, small) {
+  const [animal, colour] = lookOf(name), a = el("span", animal, small ? "small avatar" : "avatar");
+  a.style.setProperty("--c", colour);
+  a.setAttribute("aria-hidden", "true");
+  return a;
+}
+function kind(name) { return t(/iPhone|iPad|Android|phone|telefon/i.test(name) ? "Phone" : / \(guest( \d+)?\)$/.test(name) ? "Guest" : "Computer"); }
 function showDevices(list) {
   $("send").hidden = !list.length;
   $("empty").hidden = !!key || list.length > 0;
@@ -745,7 +821,8 @@ function showDevices(list) {
   $("devices").replaceChildren(...list.map(d => {
     const b = el("button", "", "device");
     b.type = "button";
-    b.append(icon(d.name), el("span", shownName(d.name)));
+    b.style.setProperty("--c", lookOf(d.name)[1]);
+    b.append(avatar(d.name), el("span", shownName(d.name)), el("small", kind(d.name)));
     b.onclick = () => { if (waiting.length) return offerWaiting(d); target = d; $("picker").value = ""; $("picker").click(); };
     b.ondragover = e => { e.preventDefault(); b.classList.add("over"); };
     b.ondragleave = () => b.classList.remove("over");
@@ -768,9 +845,57 @@ addEventListener("drop", e => {
 });
 $("picker").onchange = () => offer(target, [...$("picker").files]);
 
-function card(box, title, files) {
-  const c = el("div", "", "card"), rows = [], list = el("div", "", "files");
-  c.append(el("b", title, "title"), list);
+// History: kept in this browser only.
+const maxHistory = 200;
+function pastTransfers() { try { return JSON.parse(localStorage.getItem("history")) || []; } catch { return []; } }
+function remember(entry) {
+  try { localStorage.setItem("history", JSON.stringify([{ time: Date.now(), ...entry }, ...pastTransfers()].slice(0, maxHistory))); } catch {}
+  showHistory();
+}
+$("forget").onclick = () => { try { localStorage.removeItem("history"); } catch {} showHistory(); };
+function showHistory() {
+  if ($("history").hidden) return;
+  const list = pastTransfers(), locale = document.documentElement.lang, today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).toDateString();
+  $("nothing").hidden = list.length > 0;
+  $("forget").hidden = !list.length;
+  $("entries").replaceChildren();
+  let day = "";
+  for (const e of list) {
+    const at = new Date(e.time), row = el("div", "", "entry"), what = el("div"), result = el("div", "", "result");
+    if (at.toDateString() !== day) {
+      day = at.toDateString();
+      $("entries").append(el("div", day === today.toDateString() ? t("Today") : day === yesterday ? t("Yesterday")
+        : at.toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" }), "day"));
+    }
+    if (e.count > 1) {
+      const all = el("details"), names = el("ul");
+      names.append(...e.names.map(n => el("li", n)));
+      if (e.count > e.names.length) names.append(el("li", "…"));
+      all.append(el("summary", t("{0} and {1} more", e.names[0], e.count - 1)), names);
+      what.append(all);
+    } else what.append(el("b", e.names[0]));
+    what.append(el("small", t(e.out ? "To {0}" : "From {0}", shownName(e.who)) + " · " + size(e.size)));
+    const good = e.done === e.count;
+    result.append(el("span", good ? t(e.out ? "Sent" : "Received") : e.done ? t("{0} of {1} files", e.done, e.count)
+      : t(e.why === "declined" ? "Declined" : e.why === "cancelled" ? "Cancelled" : e.out ? "Not sent" : "Not received"), good ? "done" : "bad"),
+      el("small", at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })));
+    row.append(avatar(e.who, true), what, result);
+    $("entries").append(row);
+  }
+}
+function entry(out, who, files, done, why) {
+  return { out, who, names: files.slice(0, 20).map(f => f.name), count: files.length, size: files.reduce((sum, f) => sum + f.size, 0), done, why };
+}
+// A finished transfer stays for a moment, then makes room.
+function leave(c, close, wait = 4000) {
+  setTimeout(() => { c.classList.add("leaving"); setTimeout(close, 400); }, wait);
+}
+
+function card(box, who, title, files) {
+  const c = el("div", "", "card"), rows = [], list = el("div", "", "files"), head = el("div", "", "head");
+  head.append(avatar(who, box === $("outbox")), el("b", title, "title"));
+  c.append(head, list);
   for (const f of files) {
     const row = el("div", "", "row"), state = el("span", size(f.size), "soft");
     row.append(el("span", f.name), state);
@@ -779,7 +904,7 @@ function card(box, title, files) {
   }
   const actions = el("div", "", "actions");
   c.append(actions);
-  box.prepend(c);
+  if (box === $("inbox")) box.append(c); else box.prepend(c);
   return { c, rows, actions };
 }
 function button(text, fn, cls) {
@@ -801,9 +926,9 @@ async function offer(to, files) {
     return status(t("Could not reach {0}. Check that its AllDrop page is open.", shownName(to.name)));
   }
   status("");
-  const ui = card($("outbox"), t("To {0}", shownName(to.name)), files), done = new Set();
+  const ui = card($("outbox"), to.name, t("To {0}", shownName(to.name)), files), done = new Set();
   const name = shownName(to.name), failed = new Set();
-  let over = false, why = "", begun = false, active = null, away = false, stuck = false, timer;
+  let over = false, why = "", begun = false, active = null, away = false, stuck = false, noted = false, timer;
   const note = el("p"), bar = el("progress"), parts = files.map(() => 0);
   note.setAttribute("role", "status");
   bar.max = files.reduce((sum, f) => sum + f.size, 0) || 1;
@@ -813,6 +938,7 @@ async function offer(to, files) {
   const cancel = button(t("Cancel"), () => post("/decline?id=" + id));
   ui.actions.append(cancel);
   const close = () => {
+    if (!sent.has(id)) return;
     if (!over) post("/decline?id=" + id);
     document.title = "AllDrop";
     ui.c.remove();
@@ -832,6 +958,11 @@ async function offer(to, files) {
     else if (!sending && failed.size) text = missing() + " " + t("To get it again, press “Try again” on {0}.", name);
     else [text, look] = [begun ? t("Sending. Keep this page open.") : t("Waiting for {0} to accept. Keep this page open.", name), "soft"];
     bar.hidden = all || over || !sending;
+    if ((all || over) && !noted) {
+      noted = true;
+      remember(entry(true, to.name, files, done.size, why));
+      if (all) leave(ui.c, close);
+    }
     if (all || over) { cancel.textContent = t("Close"); cancel.onclick = close; }
     if (note.textContent === text) return;
     note.textContent = text;
@@ -908,7 +1039,7 @@ async function uploadChosen(d, s, f, state) {
 function showOffer(d) {
   if (received.has(d.id)) return; // repeated after a reconnect
   document.title = t("File from {0}", d.from) + " – AllDrop";
-  const ui = card($("inbox"), t(d.files.length === 1 ? "{0} wants to send you a file" : "{0} wants to send you {1} files", shownName(d.from), d.files.length), d.files);
+  const ui = card($("inbox"), d.from, t(d.files.length === 1 ? "{0} wants to send you a file" : "{0} wants to send you {1} files", shownName(d.from), d.files.length), d.files);
   let queue = [], busy = false, over = false;
   const done = new Set(), problem = el("p", t("Not everything arrived. Press “Try again”."), "bad");
   problem.setAttribute("role", "status");
@@ -922,6 +1053,13 @@ function showOffer(d) {
     location.href = "/get/" + d.id + "/" + i;
   };
   const save = button(t("Save"), () => {
+    if (ui.c.parentNode === $("inbox")) {
+      $("outbox").prepend(ui.c); // out of the way of the next question
+      ui.c.querySelector(".avatar").classList.add("small");
+      close.textContent = t("Cancel");
+      ui.c.querySelector(".more")?.remove();
+      showMore();
+    }
     document.title = "AllDrop";
     queue = d.files.map((_, i) => i).filter(i => !done.has(i));
     save.disabled = true;
@@ -944,8 +1082,10 @@ function showOffer(d) {
       if (done.size === d.files.length) {
         save.remove();
         ui.c.insertBefore(el("p", t("Saved. Look in your Downloads folder."), "done"), ui.actions);
-        close.className = "main";
         close.textContent = t("Close");
+        close.onclick = finish;
+        remember(entry(false, d.from, d.files, done.size));
+        leave(ui.c, finish);
       } else {
         save.textContent = t("Try again");
         if (!over) ui.c.insertBefore(problem, ui.actions);
@@ -955,15 +1095,41 @@ function showOffer(d) {
       if (over) return;
       over = true;
       problem.remove();
-      if (done.size === d.files.length) return remove();
+      if (done.size === d.files.length) return; // it leaves by itself
+      remember(entry(false, d.from, d.files, done.size, why));
+      if (why === "declined") return remove();
       save.remove();
       const text = { cancelled: "{0} cancelled.", left: "{0} is no longer connected.", lost: "The connection was lost." }[why] || "Transfer ended.";
       ui.c.insertBefore(el("p", t(text, shownName(d.from)), "soft"), ui.actions);
       close.textContent = t("Close");
       close.onclick = remove;
+      if (ui.c.parentNode === $("inbox")) {
+        $("outbox").prepend(ui.c);
+        ui.c.querySelector(".more")?.remove();
+        ui.c.querySelector(".avatar").classList.add("small");
+        showMore();
+        leave(ui.c, remove, 8000);
+      }
     },
   });
-  function remove() { document.title = "AllDrop"; ui.c.remove(); received.delete(d.id); }
+  showMore();
+  function finish() {
+    if (!over) post("/decline?id=" + d.id).catch(() => {}); // the host can forget it
+    remove();
+  }
+  function remove() {
+    if (!received.has(d.id)) return;
+    document.title = "AllDrop";
+    ui.c.remove();
+    received.delete(d.id);
+    showMore();
+  }
+}
+// Questions come one at a time; the first one tells how many follow.
+function showMore() {
+  const cards = [...$("inbox").children];
+  for (const c of cards) c.querySelector(".more")?.remove();
+  if (cards.length > 1) cards[0].append(el("p", t("{0} more waiting", cards.length - 1), "soft more"));
 }
 begin();
 </script>
