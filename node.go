@@ -84,6 +84,9 @@ type node struct {
 	skipped  bool                  // some could not be used
 	sendTo   string                // the name of the device that gets them, or "" to ask
 
+	choosing sync.Mutex // the window to choose a folder is open
+	keeping  sync.Mutex // a saved file gets its name
+
 	stay    atomic.Bool // wait for files without a page
 	standby []byte      // what the stand-in got when it joined; see standby.go
 
@@ -742,6 +745,23 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 		n.servePutPicked(w, r)
 		return
 	}
+	if r.URL.Path == "/local/save" && r.Method == "POST" {
+		n.serveSave(w, r)
+		return
+	}
+	if r.URL.Path == "/local/folder" && r.Method == "POST" {
+		n.serveFolder(w, r)
+		return
+	}
+	if r.URL.Path == "/local/show" && r.Method == "POST" {
+		n.serveOpenFolder(w)
+		return
+	}
+	if r.URL.Path == "/local/note" && r.Method == "POST" {
+		text, _ := io.ReadAll(r.Body)
+		answer(w, showNote(printable(string(text))))
+		return
+	}
 	if r.URL.Path == "/local/shortcuts" && r.Method == "POST" {
 		how, _ := io.ReadAll(r.Body)
 		answer(w, setShortcuts(string(how), n.store))
@@ -810,10 +830,13 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 			Shortcuts string       `json:"shortcuts"` // "on", "off", or "" if impossible
 			Autostart bool         `json:"autostart"`
 			Icons     []string     `json:"icons"` // names of the devices that have an icon
+			Place     string       `json:"place"` // of saved files: "documents", "desktop" or "other"
+			Path      string       `json:"path"`  // of the same folder
 			Version   string       `json:"version"`
 			Updates   bool         `json:"updates"` // AllDrop can look for new versions
 		}{Name: n.name, Found: []entry{}, Files: []pickedFile{}, System: runtime.GOOS,
 			Autostart: hasAutostart(), Icons: n.store.iconNames(), Version: version, Updates: canUpdate()}
+		state.Place, state.Path = n.store.saveFolder()
 		if installed() != "" {
 			state.Shortcuts = "off"
 			if hasShortcuts() {

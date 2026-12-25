@@ -98,6 +98,8 @@ progress { width: 100%; height: 12px; accent-color: var(--accent) }
 #invite, #icons { --c: var(--pink) }
 #log, #autostart { --c: var(--violet) }
 #set, #lookup { --c: var(--amber) }
+#places { margin-left: 24px }
+#place span { overflow-wrap: anywhere }
 #settings .plus { width: 100%; margin-top: 10px; padding: 10px 16px; border-radius: 14px; text-align: left; font-size: 17px }
 
 .day { margin: 20px 0 4px; font-size: 15px; font-weight: 600; color: var(--soft) }
@@ -135,6 +137,8 @@ footer button:hover { color: var(--text); text-decoration: underline }
   <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></symbol>
   <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></symbol>
   <symbol id="broom" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 18V6h6l2 2.500h10V18z"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></symbol>
   <symbol id="mobile" viewBox="0 0 24 24"><rect x="6.500" y="2.500" width="11" height="19" rx="2.500"/><path d="M11 18.500h2"/></symbol>
 </svg>
 <main>
@@ -204,11 +208,19 @@ footer button:hover { color: var(--text); text-decoration: underline }
     <h2 data-t>History</h2>
     <p id="nothing" class="soft center" data-t>Nothing has been sent or received yet.</p>
     <div id="entries"></div>
-    <div class="actions"><button type="button" id="forget" data-t>Clear the history</button></div>
+    <div class="actions"><button type="button" id="show" hidden data-t>Open the folder</button><button type="button" id="forget" data-t>Clear the history</button></div>
   </section>
 
   <section id="settings" class="card" hidden>
     <h2 data-t>Settings</h2>
+    <button type="button" id="place" class="plus" aria-controls="places" aria-expanded="false"><svg aria-hidden="true"><use href="#folder"/></svg><span></span></button>
+    <div id="places" hidden>
+      <button type="button" id="documents" class="plus"><span></span></button>
+      <button type="button" id="desktop" class="plus"><span></span></button>
+      <button type="button" id="other" class="plus"><span data-t>Another folder…</span></button>
+    </div>
+    <button type="button" id="notes" class="plus"><svg aria-hidden="true"><use href="#bell"/></svg><span></span></button>
+    <button type="button" id="clickable" class="plus" hidden><svg aria-hidden="true"><use href="#bell"/></svg><span data-t>Open this page by clicking a notification</span></button>
     <button type="button" id="shortcut" class="plus" hidden><svg aria-hidden="true"><use href="#pointer"/></svg><span data-t>Send with a right click</span></button>
     <button type="button" id="autostart" class="plus" aria-pressed="false" hidden><svg aria-hidden="true"><use href="#power"/></svg><span></span></button>
     <div id="icons"></div>
@@ -355,6 +367,20 @@ const turkish = {
   "Saving…": "Kaydediliyor…",
   "Saved": "Kaydedildi",
   "Saved. Look in your Downloads folder.": "Kaydedildi. İndirilenler klasörüne bakın.",
+  "Saved in {0}.": "Kaydedildi. Yeri: {0}.",
+  "AllDrop could not save in {0}. Look in your Downloads folder.": "AllDrop şuraya kaydedemedi: {0}. İndirilenler klasörüne bakın.",
+  "File from {0} saved.": "{0} tarafından gelen dosya kaydedildi.",
+  "Files from {0} saved.": "{0} tarafından gelen dosyalar kaydedildi.",
+  "Open the folder": "Klasörü aç",
+  "Documents": "Belgeler",
+  "Desktop": "Masaüstü",
+  "Received files go to: {0}": "Gelen dosyaların yeri: {0}",
+  "Another folder…": "Başka bir klasör…",
+  "Choose the folder for received files": "Gelen dosyalar için klasör seçin",
+  "Notifications are on": "Bildirimler açık",
+  "Notifications are off": "Bildirimler kapalı",
+  "Open this page by clicking a notification": "Bildirime tıklayınca bu sayfa açılsın",
+  "{0}: all files sent.": "{0}: bütün dosyalar gönderildi.",
   "Try again": "Tekrar dene",
   "Send with a right click": "Sağ tıkla gönder",
   "Start with the computer": "Bilgisayarla birlikte açılsın",
@@ -604,6 +630,67 @@ function showIcons(icons) {
   }));
 }
 let system = "";
+
+// Where AllDrop saves received files. The page never sends a path.
+let folder = "";
+const placeName = place => t(place === "desktop" ? "Desktop" : "Documents") + " › AllDrop";
+function showPlace(place, path) {
+  folder = place === "other" ? path : placeName(place);
+  $("place").lastChild.textContent = t("Received files go to: {0}", folder);
+  $("place").title = path;
+  for (const p of ["documents", "desktop", "other"]) $(p).setAttribute("aria-pressed", p === place);
+}
+$("place").onclick = () => expand("place", "places", $("places").hidden);
+for (const place of ["documents", "desktop", "other"]) {
+  if (place !== "other") $(place).lastChild.textContent = placeName(place);
+  $(place).onclick = async () => {
+    $("settings").inert = true;
+    try {
+      const r = await local("folder", JSON.stringify({ place, title: t("Choose the folder for received files") }));
+      if (r.ok) status(""); else status(t("That did not work: {0}", await r.text()));
+    } catch {}
+    $("settings").inert = false;
+    expand("place", "places", false);
+  };
+}
+async function openFolder() {
+  try {
+    const r = await local("show");
+    if (!r.ok) status(t("That did not work: {0}", await r.text()));
+  } catch {}
+}
+$("show").onclick = openFolder;
+
+// Notifications, for when this page is not in front. AllDrop shows them itself.
+// If the person allows the browser to do it, a click on one opens this page.
+let notesOff = false, lastNote = 0;
+try { notesOff = localStorage.getItem("notes") === "off"; } catch {}
+const browserNotes = () => "Notification" in window ? Notification.permission : "denied";
+function showNotes() {
+  $("notes").setAttribute("aria-pressed", !notesOff);
+  $("notes").lastChild.textContent = t(notesOff ? "Notifications are off" : "Notifications are on");
+  $("clickable").hidden = notesOff || browserNotes() !== "default";
+}
+$("notes").onclick = () => {
+  notesOff = !notesOff;
+  try { localStorage.setItem("notes", notesOff ? "off" : "on"); } catch {}
+  showNotes();
+};
+$("clickable").onclick = async () => { try { await Notification.requestPermission(); } catch {} showNotes(); };
+showNotes();
+function notice(text) {
+  // Not too many: every device can send questions.
+  if (!key || notesOff || document.hasFocus() || Date.now() - lastNote < 3000) return;
+  lastNote = Date.now();
+  try {
+    if (browserNotes() === "granted") {
+      const n = new Notification("AllDrop", { body: text });
+      n.onclick = () => { window.focus(); n.close(); };
+      return;
+    }
+  } catch {}
+  local("note", text).catch(() => {});
+}
 $("shortcut").onclick = () => setUp("shortcuts", inTurkish ? "tr" : "en", {
   windows: "Done. To send a file, drop it on the AllDrop icon on your desktop. Or right-click the file and choose “Send with AllDrop”; on Windows 11 it is under “Show more options”.",
   darwin: "Done. To send a file, right-click it and choose “Send with AllDrop”. It may be under “Quick Actions” or “Services”.",
@@ -691,6 +778,7 @@ async function look() {
       const receiver = sendTo && online.find(d => d.name === sendTo);
       if (receiver && waiting.length) offerWaiting(receiver);
       showIcons(state.icons);
+      showPlace(state.place, state.path);
       $("autostart").hidden = !state.shortcuts;
       $("set").hidden = !state.shortcuts && !state.updates;
       $("autostart").setAttribute("aria-pressed", state.autostart);
@@ -721,7 +809,7 @@ async function begin() {
   } catch {}
   join();
   if (!key) return;
-  $("quit").hidden = false;
+  $("quit").hidden = $("show").hidden = false;
   tellName();
   showComputers(true);
   $("manual").append(connectForm("", t("Enter the address and code shown on the other computer:"), ""));
@@ -776,7 +864,7 @@ function connect() {
   });
   on("offer", showOffer);
   on("pull", upload);
-  on("saved", d => received.get(d.id)?.finished(d.file, d.ok));
+  on("saved", d => received.get(d.id)?.downloaded(d.file, d.ok));
   on("ended", d => { received.get(d.id)?.gone(d.why); sent.get(d.id)?.gone(d.why); });
   on("gone", id => { received.get(id)?.gone(); sent.get(id)?.gone(); });
 }
@@ -961,7 +1049,7 @@ async function offer(to, files) {
     if ((all || over) && !noted) {
       noted = true;
       remember(entry(true, to.name, files, done.size, why));
-      if (all) leave(ui.c, close);
+      if (all) { leave(ui.c, close); notice(t("{0}: all files sent.", name)); }
     }
     if (all || over) { cancel.textContent = t("Close"); cancel.onclick = close; }
     if (note.textContent === text) return;
@@ -969,7 +1057,7 @@ async function offer(to, files) {
     note.className = look;
     ui.c.classList.toggle("failed", look === "bad");
     document.title = look === "bad" ? t("Not sent") + " – AllDrop" : "AllDrop";
-    if (look === "bad") ui.c.scrollIntoView({ block: "nearest" });
+    if (look === "bad") { ui.c.scrollIntoView({ block: "nearest" }); notice(text); }
   }
   function watch() {
     clearTimeout(timer);
@@ -1008,26 +1096,31 @@ function upload(d) {
   x.send(f);
 }
 
+// AllDrop tells how many bytes are done, one number per line, and then "ok".
+async function follow(r, size, progress) {
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  let ok = false;
+  for (let text = "";;) {
+    const { value, done } = await reader.read();
+    if (done) return ok;
+    text += value;
+    const lines = text.split("\n");
+    text = lines.pop();
+    const last = lines.pop();
+    if (/^ok\b/.test(last)) ok = true;
+    else if (last) progress(size ? last / size : 1);
+  }
+}
+
 // AllDrop itself reads a file that was chosen outside the page.
 async function uploadChosen(d, s, f, state) {
   let ok = false;
   try {
     const r = await fetch("/local/put?pull=" + d.pull + "&file=" + f.id, { method: "POST", headers: { "X-Key": key, "X-Token": token } });
-    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
-    for (let text = ""; r.ok;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      text += value;
-      const lines = text.split("\n");
-      text = lines.pop();
-      const last = lines.pop();
-      if (last === "ok") ok = true;
-      else if (last) {
-        const part = f.size ? last / f.size : 1;
-        state.textContent = Math.floor(part * 100) + "%";
-        s.progress(d.file, part);
-      }
-    }
+    ok = r.ok && await follow(r, f.size, part => {
+      state.textContent = Math.floor(part * 100) + "%";
+      s.progress(d.file, part);
+    });
   } catch {}
   if (!ok) return s.failed(d.file);
   s.progress(d.file, 1);
@@ -1035,19 +1128,30 @@ async function uploadChosen(d, s, f, state) {
   s.finished(d.file);
 }
 
-// Receiving: the browser downloads each file, one after another.
+// Receiving, one file after another. On the owner's page AllDrop saves them in
+// its folder; elsewhere, or if it cannot use the folder, the browser does it.
 function showOffer(d) {
   if (received.has(d.id)) return; // repeated after a reconnect
   document.title = t("File from {0}", d.from) + " – AllDrop";
   const ui = card($("inbox"), d.from, t(d.files.length === 1 ? "{0} wants to send you a file" : "{0} wants to send you {1} files", shownName(d.from), d.files.length), d.files);
-  let queue = [], busy = false, over = false;
+  notice(t(d.files.length === 1 ? "{0} wants to send you a file" : "{0} wants to send you {1} files", shownName(d.from), d.files.length));
+  let queue = [], busy = false, over = false, byBrowser = !key;
   const done = new Set(), problem = el("p", t("Not everything arrived. Press “Try again”."), "bad");
   problem.setAttribute("role", "status");
-  const next = () => {
+  const next = async () => {
     if (busy || over || !queue.length) return;
     busy = true;
-    const i = queue.shift();
-    ui.rows[i].state.textContent = t("Saving…");
+    const i = queue.shift(), f = d.files[i], state = ui.rows[i].state;
+    state.textContent = t("Saving…");
+    if (!byBrowser) {
+      let ok = false;
+      try {
+        const r = await local("save", JSON.stringify({ id: d.id, file: i, name: f.name, size: f.size }));
+        byBrowser = r.status === 507;
+        ok = r.ok && await follow(r, f.size, part => { state.textContent = Math.floor(part * 100) + "%"; });
+      } catch {}
+      if (!byBrowser) return finished(i, ok);
+    }
     // Not a link with "download": Chrome cancels those when the certificate was
     // accepted by hand. The reply is an attachment, so this page stays open.
     location.href = "/get/" + d.id + "/" + i;
@@ -1073,24 +1177,7 @@ function showOffer(d) {
   setTimeout(() => { save.disabled = false; }, 700);
   received.set(d.id, {
     open: () => !over && done.size < d.files.length,
-    finished(i, ok) {
-      busy = false;
-      ui.rows[i].state.textContent = t(ok ? "Saved" : "Interrupted");
-      if (ok) done.add(i);
-      if (queue.length) return next();
-      save.disabled = false;
-      if (done.size === d.files.length) {
-        save.remove();
-        ui.c.insertBefore(el("p", t("Saved. Look in your Downloads folder."), "done"), ui.actions);
-        close.textContent = t("Close");
-        close.onclick = finish;
-        remember(entry(false, d.from, d.files, done.size));
-        leave(ui.c, finish);
-      } else {
-        save.textContent = t("Try again");
-        if (!over) ui.c.insertBefore(problem, ui.actions);
-      }
-    },
+    downloaded(i, ok) { if (byBrowser) finished(i, ok); },
     gone(why) {
       if (over) return;
       over = true;
@@ -1113,6 +1200,26 @@ function showOffer(d) {
     },
   });
   showMore();
+  function finished(i, ok) {
+    busy = false;
+    ui.rows[i].state.textContent = t(ok ? "Saved" : "Interrupted");
+    if (ok) done.add(i);
+    if (queue.length) return next();
+    save.disabled = false;
+    if (done.size === d.files.length) {
+      save.remove();
+      ui.c.insertBefore(el("p", !byBrowser ? t("Saved in {0}.", folder) : key ? t("AllDrop could not save in {0}. Look in your Downloads folder.", folder) : t("Saved. Look in your Downloads folder."), "done"), ui.actions);
+      if (!byBrowser) ui.actions.append(button(t("Open the folder"), openFolder));
+      notice(t(d.files.length === 1 ? "File from {0} saved." : "Files from {0} saved.", shownName(d.from)));
+      close.textContent = t("Close");
+      close.onclick = finish;
+      remember(entry(false, d.from, d.files, done.size));
+      leave(ui.c, finish);
+    } else {
+      save.textContent = t("Try again");
+      if (!over) ui.c.insertBefore(problem, ui.actions);
+    }
+  }
   function finish() {
     if (!over) post("/decline?id=" + d.id).catch(() => {}); // the host can forget it
     remove();
