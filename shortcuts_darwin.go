@@ -86,7 +86,7 @@ func addShortcuts(text string) error {
 	if err == nil {
 		err = errors.Join(
 			os.WriteFile(filepath.Join(dir, "Info.plist"), []byte(strings.ReplaceAll(quickActionInfo, "TEXT", xml.Replace(text))), 0o644),
-			os.WriteFile(filepath.Join(dir, "document.wflow"), []byte(strings.ReplaceAll(quickAction, "COMMAND", xml.Replace(run))), 0o644))
+			os.WriteFile(filepath.Join(dir, "document.wflow"), []byte(strings.ReplaceAll(quickAction, "RUN_THIS", xml.Replace(run))), 0o644))
 	}
 	refreshServices()
 	return err
