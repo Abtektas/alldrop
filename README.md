@@ -87,9 +87,9 @@ Found a security problem? Please report it privately with *Report a vulnerabilit
 
 ## Project status
 
-As of 25 December 2026, v0.7.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0 has only been tried on simulated computers.
+As of 25 December 2026, v0.8.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0 and sending with a right click, new in v0.8.0, have only been tried on simulated computers.
 
-**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
+**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
 
 **Tested**
 
@@ -101,7 +101,7 @@ As of 25 December 2026, v0.7.0. AllDrop works in every test so far, but it is yo
 | The program starts and shows its page | v0.3.0 on a real Mac |
 | A double click on the Windows program and the Mac app, without a terminal | On GitHub's Windows and macOS computers for every change |
 | The page: pairing, 30 MB in both directions, a phone's browser with and without encryption, closing | v0.6.0, and again after its redesign, two simulated computers on Linux, in Chromium |
-| Sending with a right click, new after v0.7.0 | The page with 30 MB, two simulated computers on Linux, in Chromium. On GitHub's Windows and macOS computers for every change: the menu entry starts AllDrop with the file |
+| Sending with a right click, new in v0.8.0 | The page with 30 MB, two simulated computers on Linux, in Chromium. On GitHub's Windows and macOS computers for every change: the menu entry starts AllDrop with the file |
 | Sending files between a real Windows computer and a real Mac | v0.6.0, by the owner on 24 December 2026. The direction and the file sizes were not recorded |
 
 **Not tested yet**
@@ -113,7 +113,7 @@ As of 25 December 2026, v0.7.0. AllDrop works in every test so far, but it is yo
 - [ ] A real iPhone, iPad or Android device, and any browser other than Chromium
 - [ ] Very large files, slow or unstable Wi-Fi, and a computer that goes to sleep during a transfer
 
-**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 were reviewed too, in a small review of only the changed code. It found two minor holes, fixed in v0.7.0: a one-time link that other users of a Mac could see if the browser did not open, and a guest code that stayed valid after phones were switched from *easy* to *encrypted*. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
+**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 were reviewed too, in a small review of only the changed code. It found two minor holes, fixed in v0.7.0: a one-time link that other users of a Mac could see if the browser did not open, and a guest code that stayed valid after phones were switched from *easy* to *encrypted*. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. The changes in v0.7.0 and v0.8.0 have not had a separate review. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
 
 **Known limits**
 
@@ -134,7 +134,7 @@ A proposed order, not a promise; there are no dates.
 **Next: prove that it works on real devices**
 
 - [x] Send files between a real Windows computer and a real Mac
-- [ ] Try the redesigned page of v0.7.0 on real computers
+- [ ] Try the redesigned page of v0.7.0 and the right click of v0.8.0 on real computers
 - [ ] Send files to and from a real Linux computer
 - [ ] Find out whether the page opens on the Windows computer where v0.5.1 showed only a terminal
 - [ ] Try a real iPhone and a real Android phone, with both the *easy* and the *encrypted* choice
@@ -143,8 +143,10 @@ A proposed order, not a promise; there are no dates.
 
 **Then: what is missing most when sending**
 
-- [x] Send with a right click or by dropping files on an icon; after v0.7.0
+- [x] Send with a right click or by dropping files on an icon, in v0.8.0
 - [ ] Continue an interrupted file instead of starting again
+- [ ] A desktop icon on Windows for each person, which sends a dropped file straight to them
+- [ ] Start with the computer, and show a notification when a file arrives
 - [ ] Send folders without zipping them first
 - [ ] Test very large files, unstable Wi-Fi and sleeping computers
 
