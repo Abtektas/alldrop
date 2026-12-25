@@ -82,7 +82,7 @@ Files after the options are shown on the page, ready to send: `alldrop photo.jpg
 - **Guests stay guests.** Phones and other people's computers use a separate guest code. It ends when AllDrop stops or when you switch phones to *encrypted*, and never makes a device trusted. Their names always end in *(guest)*, so a guest cannot pass for one of your computers.
 - **Guessing is limited** to 10 wrong codes per minute and device, and 300 per minute in total.
 - **You accept every transfer.** Nothing is saved until you choose *Save*.
-- **Updates are signed.** AllDrop installs only newer versions that carry its maker's signature. The key for it is not on GitHub, so taking over the GitHub account is not enough to send you a false update.
+- **Updates are signed.** AllDrop installs only newer versions that carry its maker's signature. The key for it is not on GitHub, and the signed files are built outside GitHub. So taking over the GitHub account is not enough to send you a false update.
 - **Local networks only.** AllDrop does not answer connections from the internet.
 - **Other websites and other users of the computer are locked out.** Only the page that AllDrop opens can control it, and only until AllDrop stops.
 
@@ -192,7 +192,7 @@ go build        # for this computer
 ./build.sh      # for every platform, into dist/; the Mac app only on a Mac
 ```
 
-To release a version, push its tag. GitHub builds it as a draft. Then run `./sign.sh v1.2.3` on the computer that has the signing key; it signs the files and publishes the release.
+To release a version, push its tag. GitHub tests it and makes a draft. Then check out the tag on the Mac that has the signing key and run `./sign.sh v1.2.3`. It builds the files again from that commit, signs them and publishes the release.
 
 ## License
 
