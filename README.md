@@ -10,7 +10,9 @@ One small program per computer. No installation needed, no account, no cloud, an
 2. The first time, each page shows its own code. Type the code of one computer on the other; one direction is enough. After that they connect by themselves.
 3. Click a computer and choose files, or drop them on it. Then choose *Save* on the other side.
 
-**Faster: send with a right click.** Choose *Send with a right click* on AllDrop's page once. After that:
+*History* shows what was sent and received, with whom and when. It holds the last 200 transfers, stays in this browser and can be cleared.
+
+**Faster: send with a right click.** Choose *Settings*, then *Send with a right click* on AllDrop's page once. After that:
 
 | System | To send files |
 |---|---|
@@ -22,9 +24,9 @@ AllDrop starts if necessary and shows the files; click the device that should ge
 
 **One icon per person, on Windows:** *Desktop icon for …* on the page makes an icon that sends the files dropped on it straight to that computer. It finds the computer by its name, so make a new icon if the name changes.
 
-**Always ready to receive:** choose *Start with the computer*. AllDrop then waits in the background after you sign in, and its page opens by itself when someone offers you a file. Nothing is saved until you choose *Save*. While it waits, other people on the same network can see that AllDrop runs, so think twice on a laptop that you use in public places. *Close AllDrop* stops it until the next start.
+**Always ready to receive:** under *Settings*, choose *Start with the computer*. AllDrop then waits in the background after you sign in, and its page opens by itself when someone offers you a file. Nothing is saved until you choose *Save*. While it waits, other people on the same network can see that AllDrop runs, so think twice on a laptop that you use in public places. *Close AllDrop* stops it until the next start.
 
-The shortcuts start a copy of AllDrop in your user folder, so you can delete the download. The firewall or macOS may ask its questions once more for this copy. *Remove shortcuts* at the bottom of the page takes them away again; on a Mac, the copy in your *Applications* folder may stay.
+The shortcuts start a copy of AllDrop in your user folder, so you can delete the download. The firewall or macOS may ask its questions once more for this copy. *Remove shortcuts* under *Settings* takes them away again; on a Mac, the copy in your *Applications* folder may stay.
 
 Keep the AllDrop page open on both computers while you send, unless AllDrop waits in the background on the other one. To stop AllDrop, choose *Close AllDrop*; on Windows and with the Mac app it also stops two minutes after you close its page, unless it starts with the computer. The page is in English or Turkish. It does not matter which computer starts first or stops: the others stay connected.
 
@@ -56,7 +58,7 @@ Requires Windows 10, macOS 13 or Linux kernel 3.2, or newer.
 
 ## Update
 
-When AllDrop's page opens, it asks GitHub whether there is a newer version, and shows *Update now* if there is one. One click downloads it, replaces the old version and opens AllDrop again; settings and known computers stay. *Check for updates* at the bottom of the page does the same at any time. After an update, macOS may ask its question about the local network once more.
+When AllDrop's page opens, it asks GitHub whether there is a newer version, and shows *Update now* if there is one. One click downloads it, replaces the old version and opens AllDrop again; settings and known computers stay. *Check for updates* under *Settings* does the same at any time. After an update, macOS may ask its question about the local network once more.
 
 Versions up to v0.9.0 have no such button. Download the new version once and open it: it closes the old one and takes its place, also for the shortcuts.
 
@@ -105,7 +107,7 @@ Found a security problem? Please report it privately with *Report a vulnerabilit
 
 As of 25 December 2026, v0.10.1. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0, sending with a right click, new in v0.8.0, waiting in the background and icons per person, new in v0.9.0, and updating with one click, new in v0.10.0, have only been tried on simulated computers.
 
-**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.10.1: the sender sees clearly when a transfer is declined or fails. New in v0.10.0: updating with one click. New in v0.9.0: starting with the computer and waiting in the background, and on Windows a desktop icon per person. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
+**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. After v0.10.1: more colors, an animal and a color for each person, one question at a time when several transfers arrive, and a history. New in v0.10.1: the sender sees clearly when a transfer is declined or fails. New in v0.10.0: updating with one click. New in v0.9.0: starting with the computer and waiting in the background, and on Windows a desktop icon per person. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
 
 **Tested**
 
