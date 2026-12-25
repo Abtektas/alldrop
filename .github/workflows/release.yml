@@ -52,7 +52,16 @@ jobs:
           pgrep -fl "Applications/AllDrop.app.*my file.txt"
           test "$(pgrep -x alldrop | wc -l)" -eq 1
           pkill -x alldrop
-          ~/Applications/AllDrop.app/Contents/MacOS/alldrop -shortcuts remove
+          # Starting with the computer, without a page
+          ~/Applications/AllDrop.app/Contents/MacOS/alldrop -autostart on
+          agent=~/Library/LaunchAgents/io.github.abtektas.alldrop.plist
+          plutil -lint $agent
+          launchctl bootstrap gui/$(id -u) $agent
+          sleep 8
+          up
+          launchctl bootout gui/$(id -u) $agent
+          ~/Applications/AllDrop.app/Contents/MacOS/alldrop -shortcuts remove -autostart off
+          test ! -e $agent
           test ! -e ~/Library/Services/"Send with AllDrop.workflow"
       - if: runner.os == 'Windows'
         shell: pwsh
@@ -89,6 +98,26 @@ jobs:
             Stop-Process -Name AllDrop
             Start-Sleep 1
           }
+          # Starting with the computer, without a page
+          function Autostart($how) {
+            $p = Start-Process ./try.exe "-autostart",$how -PassThru
+            if (!$p.WaitForExit(30000)) { $p.Kill(); throw "-autostart $how does not end" }
+            if ($p.ExitCode -ne 0) { throw "-autostart $how failed" }
+          }
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+          Autostart on
+          $command = (Get-ItemProperty $key).AllDrop
+          $command
+          if ($command -ne "`"$copy`" -background") { throw "wrong autostart" }
+          Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Process $copy "-background"
+          Start-Sleep 8
+          (Invoke-WebRequest -TimeoutSec 5 "http://127.0.0.1:3737/local/instance?nonce=0123456789abcdef0123456789abcdef").Content
+          if (Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'" | Where-Object CommandLine -Match "--app=http://127.0.0.1:3737/") { throw "a page opened" }
+          Stop-Process -Name AllDrop
+          Start-Sleep 1
+          Autostart off
+          if ((Get-ItemProperty $key).AllDrop) { throw "autostart remains" }
           Shortcuts remove
           if ((Test-Path $icon) -or (Test-Path $copy) -or (Test-Path "HKCU:\Software\Classes\``*\shell\AllDrop")) { throw "shortcuts remain" }
   release:

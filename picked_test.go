@@ -46,15 +46,15 @@ func TestPickedFiles(t *testing.T) {
 		_, p, _ := net.SplitHostPort(addr)
 		port, _ := strconv.Atoi(p)
 		for i, paths := range [][]string{{path}, {empty, dir}} {
-			fresh, err := handOver(port, n.store, n.id, paths)
+			fresh, err := handOver(port, n.store, n.id, paths, "")
 			if err != nil || fresh != (i == 0) {
 				t.Fatal(name, i, fresh, err)
 			}
 		}
-		if _, err := handOver(port, testNode(t, "C").store, n.id, []string{path}); err == nil {
+		if _, err := handOver(port, testNode(t, "C").store, n.id, []string{path}, ""); err == nil {
 			t.Error("another user chose files")
 		}
-		if _, err := handOver(port, n.store, "other run", []string{path}); err == nil {
+		if _, err := handOver(port, n.store, "other run", []string{path}, ""); err == nil {
 			t.Error("a proof for another run was accepted")
 		}
 		_, body := request(t, "GET", "http://"+addr+"/local", "", "X-Key", n.ownerKey)
@@ -127,13 +127,13 @@ func TestLaterFilesReplaceWaitingOnes(t *testing.T) {
 	n := testNode(t, "A")
 	path := filepath.Join(t.TempDir(), "x")
 	os.WriteFile(path, nil, 0o600)
-	n.pick([]string{path})
-	n.pick([]string{path})
+	n.pick([]string{path}, "")
+	n.pick([]string{path}, "")
 	if len(n.waiting) != 2 {
 		t.Error("files chosen together were separated: ", len(n.waiting))
 	}
 	n.pickedAt = time.Now().Add(-time.Minute)
-	if !n.pick([]string{path}) || len(n.waiting) != 1 {
+	if !n.pick([]string{path}, "") || len(n.waiting) != 1 {
 		t.Error("old files are still waiting: ", len(n.waiting))
 	}
 }

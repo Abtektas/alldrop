@@ -13,11 +13,13 @@ import (
 func TestShortcuts(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), `a 'b' $c`)
 	t.Setenv("XDG_DATA_HOME", dir)
-	if hasShortcuts() || setShortcuts("xx") == nil {
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	keys := openStore(filepath.Join(t.TempDir(), "keys.json"))
+	if hasShortcuts() || setShortcuts("xx", keys) == nil {
 		t.Fatal("unexpected shortcuts")
 	}
 	for _, how := range []string{"en", "tr"} {
-		if err := setShortcuts(how); err != nil {
+		if err := setShortcuts(how, keys); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -35,7 +37,16 @@ func TestShortcuts(t *testing.T) {
 			t.Error(string(out))
 		}
 	}
-	if err := setShortcuts("remove"); err != nil || hasShortcuts() || exists(installed()) {
+	if err := setAutostart(true); err != nil || !hasAutostart() {
+		t.Error("no autostart: ", err)
+	}
+	if err := setShortcuts("remove", keys); err != nil || !exists(installed()) {
+		t.Error("autostart lost its program: ", err)
+	}
+	if err := setAutostart(false); err != nil || hasAutostart() {
+		t.Error("autostart remains: ", err)
+	}
+	if err := setShortcuts("remove", keys); err != nil || hasShortcuts() || exists(installed()) {
 		t.Error("the shortcuts were not removed: ", err)
 	}
 	filepath.Walk(dir, func(p string, i os.FileInfo, _ error) error {

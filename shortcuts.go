@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 // Shortcuts let people send files without opening AllDrop first: an entry in the
@@ -18,17 +20,19 @@ import (
 //	addShortcuts(string) error with the text for the menu
 //	removeShortcuts() error
 //	copyProgram(string) error  makes the copy
+//	hasAutostart, addAutostart, removeAutostart
+//	personIconPath(label) string, makePersonIcon(path, to) error
 
 var menuTexts = map[string]string{"en": "Send with AllDrop", "tr": "AllDrop ile gönder"}
 
-func setShortcuts(how string) error {
+func setShortcuts(how string, keys *store) error {
 	to := installed()
 	if to == "" {
 		return errors.New("shortcuts are not possible here")
 	}
 	if how == "remove" {
-		err := removeShortcuts()
-		if !runsFrom(to) { // Windows cannot delete a running program
+		err := errors.Join(removeShortcuts(), removePersonIcons(keys))
+		if !runsFrom(to) && !hasAutostart() { // Windows cannot delete a running program
 			os.RemoveAll(to)
 		}
 		return err
@@ -37,18 +41,82 @@ func setShortcuts(how string) error {
 	if !ok {
 		return errors.New(`use "en", "tr" or "remove"`)
 	}
-	if !runsFrom(to) {
-		if err := copyProgram(to); err != nil {
-			return err
-		}
+	if err := install(); err != nil {
+		return err
 	}
 	removeShortcuts() // perhaps in the other language
 	return addShortcuts(text)
 }
 
+func install() error {
+	to := installed()
+	if to == "" {
+		return errors.New("this is not possible here")
+	}
+	if runsFrom(to) {
+		return nil
+	}
+	return copyProgram(to)
+}
+
+func setAutostart(on bool) error {
+	if !on {
+		return removeAutostart()
+	}
+	if err := install(); err != nil {
+		return err
+	}
+	return addAutostart()
+}
+
+// personIcon is an icon that sends the files dropped on it to one device.
+type personIcon struct {
+	To    string `json:"to"`    // the device's name
+	Label string `json:"label"` // the icon's name, in the page's language
+	Path  string `json:"path"`
+}
+
+func addPersonIcon(i personIcon, keys *store) error {
+	if i.To == "" || i.To != shortName(i.To) || strings.HasPrefix(i.To, "-") {
+		return errors.New("this name is not possible")
+	}
+	i.Path = personIconPath(cleanName(i.Label))
+	if i.Path == "" {
+		return errors.New("this is not possible here")
+	}
+	if exists(i.Path) {
+		return errors.New("there is an icon with this name already")
+	}
+	if err := install(); err != nil {
+		return err
+	}
+	if err := makePersonIcon(i.Path, i.To); err != nil {
+		return err
+	}
+	keys.mu.Lock()
+	defer keys.mu.Unlock()
+	keys.Icons = append(slices.DeleteFunc(keys.Icons, func(o personIcon) bool { return o.To == i.To }), i)
+	keys.save()
+	return nil
+}
+
+func removePersonIcons(keys *store) error {
+	keys.mu.Lock()
+	defer keys.mu.Unlock()
+	var errs []error
+	for _, i := range keys.Icons {
+		if err := os.Remove(i.Path); err != nil && !os.IsNotExist(err) {
+			errs = append(errs, err)
+		}
+	}
+	keys.Icons = nil
+	keys.save()
+	return errors.Join(errs...)
+}
+
 // updateCopy lets the shortcuts start this version, if they start another one.
 func updateCopy() {
-	if to := installed(); to != "" && hasShortcuts() && !runsFrom(to) {
+	if to := installed(); to != "" && (hasShortcuts() || hasAutostart()) && !runsFrom(to) {
 		copyProgram(to) // without it, the shortcuts still start the old version
 	}
 }

@@ -37,14 +37,18 @@ func runsFrom(copy string) bool {
 	return err == nil && sameFile(path, copy)
 }
 
+// launch returns the start of a command for a desktop file. Two rules apply, one
+// after the other: for the argument in quotes, and for any text.
+func launch(path string) string {
+	arg := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", "$", `\$`, "%", "%%").Replace(path)
+	return "env " + inApp + `=1 "` + strings.ReplaceAll(arg, `\`, `\\`) + `"`
+}
+
 // addShortcuts writes an entry for the list of programs, and one each for the
 // menus of the KDE and GNOME file managers.
 func addShortcuts(text string) error {
 	path := installed()
-	// Two rules apply to a desktop file, one after the other: for the argument
-	// in quotes, and for any text.
-	arg := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", "$", `\$`, "%", "%%").Replace(path)
-	run := "env " + inApp + `=1 "` + strings.ReplaceAll(arg, `\`, `\\`) + `" -- %F`
+	run := launch(path) + " -- %F"
 	write := func(to, content string) error {
 		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 			return err
@@ -73,4 +77,32 @@ func removeShortcuts() error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// Only Windows gives a desktop icon the files that are dropped on it.
+func personIconPath(string) string        { return "" }
+func makePersonIcon(string, string) error { return errors.New("not possible on this system") }
+
+func autostart() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "autostart", "alldrop.desktop")
+}
+
+func hasAutostart() bool { return exists(autostart()) }
+
+func addAutostart() error {
+	if err := os.MkdirAll(filepath.Dir(autostart()), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(autostart(), []byte("[Desktop Entry]\nType=Application\nName=AllDrop\nExec="+launch(installed())+" -background\n"), 0o644)
+}
+
+func removeAutostart() error {
+	if err := os.Remove(autostart()); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }

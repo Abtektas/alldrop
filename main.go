@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -30,6 +31,9 @@ func main() {
 	plain := flag.Bool("http", false, "serve phones without encryption; only for those that refuse the certificate")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	shortcuts := flag.String("shortcuts", "", "add an icon and a right-click menu entry, in \"en\" or \"tr\", or \"remove\" them")
+	to := flag.String("to", "", "send the files to the device with this name, as soon as it is connected")
+	background := flag.Bool("background", false, "wait for files without opening the page")
+	autostart := flag.String("autostart", "", "\"on\" or \"off\": start with the computer, in the background")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "Usage: alldrop [options] [files to send]")
 		flag.PrintDefaults()
@@ -40,8 +44,19 @@ func main() {
 		fmt.Println("alldrop", version)
 		return
 	}
-	if *shortcuts != "" {
-		if err := setShortcuts(*shortcuts); err != nil {
+	if *shortcuts != "" || *autostart != "" {
+		var err error
+		if *shortcuts != "" {
+			err = setShortcuts(*shortcuts, openStore(configPath("keys.json")))
+		}
+		switch *autostart {
+		case "":
+		case "on", "off":
+			err = errors.Join(err, setAutostart(*autostart == "on"))
+		default:
+			err = errors.New(`-autostart: use "on" or "off"`)
+		}
+		if err != nil {
 			fail(err)
 		}
 		return
@@ -70,8 +85,11 @@ func main() {
 	if err != nil {
 		if run := runsHere(*port, keys); run != "" {
 			fmt.Println("AllDrop is already running on this computer.")
+			if *background {
+				return
+			}
 			if len(files) > 0 {
-				fresh, err := handOver(*port, keys, run, files)
+				fresh, err := handOver(*port, keys, run, files, *to)
 				if err != nil {
 					fail(err)
 				}
@@ -92,8 +110,9 @@ func main() {
 	n := newNode(name, *port, *plain || keys.phones() == "plain", cert, keys)
 	n.announced = n.describe
 	if len(files) > 0 {
-		n.pick(files)
+		n.pick(files, *to)
 	}
+	n.stay.Store(*background || hasAutostart())
 	go updateCopy()
 	// Discovery is a convenience: without it, computers connect by address.
 	if err := n.answerSearches(); err != nil {
@@ -114,7 +133,10 @@ func main() {
 	case <-time.After(3 * time.Second):
 	}
 	n.describe("")
-	open(n.id)
+	if !*background {
+		open(n.id)
+	}
+	go n.stand(func() { open(n.id) })
 	if windowed && !*noOpen {
 		go n.quitWhenUnused()
 	}

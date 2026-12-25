@@ -82,6 +82,10 @@ type node struct {
 	waiting  []pickedFile          // those that the page has not offered yet
 	pickedAt time.Time             // the last of them
 	skipped  bool                  // some could not be used
+	sendTo   string                // the name of the device that gets them, or "" to ask
+
+	stay    atomic.Bool // wait for files without a page
+	standby []byte      // what the stand-in got when it joined; see standby.go
 }
 
 type membership struct {
@@ -551,7 +555,7 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
 	}
-	if local && r.URL.Path == "/events" {
+	if local && r.URL.Path == "/events" && !n.fromOwner(r) { // only the stand-in shows the key here
 		n.countPage(1)
 		defer n.countPage(-1)
 	}
@@ -574,6 +578,13 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		n.serveLocal(w, r)
 	case local && r.URL.Path == "/join" && n.fromOwner(r):
 		// The owner of this computer needs no code.
+		if r.URL.RawQuery != "standby" {
+			if joined := n.takeStandby(); joined != nil {
+				w.Header().Set("Content-Type", "application/json")
+				w.Write(joined)
+				return
+			}
+		}
 		if m == nil {
 			h.admit(w, r, false)
 			return
@@ -588,6 +599,14 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		h.ServeHTTP(w, r)
 	}
+}
+
+func answer(w http.ResponseWriter, err error) {
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (n *node) countPage(change int) {
@@ -610,7 +629,7 @@ func (n *node) unused() bool {
 	if len(n.tickets) == 0 {
 		wait = ticketTime
 	}
-	return n.pages == 0 && time.Since(n.pageLeft) > wait && (n.hub == nil || !n.hub.sending())
+	return !n.stay.Load() && n.pages == 0 && time.Since(n.pageLeft) > wait && (n.hub == nil || !n.hub.sending())
 }
 
 // quitWhenUnused ends a program that has no window of its own to close.
@@ -716,10 +735,31 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/local/shortcuts" && r.Method == "POST" {
 		how, _ := io.ReadAll(r.Body)
-		if err := setShortcuts(string(how)); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+		answer(w, setShortcuts(string(how), n.store))
+		return
+	}
+	if r.URL.Path == "/local/icon" && r.Method == "POST" {
+		var icon personIcon
+		if json.NewDecoder(r.Body).Decode(&icon) != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
+		answer(w, addPersonIcon(icon, n.store))
+		return
+	}
+	if r.URL.Path == "/local/autostart" && r.Method == "POST" {
+		how, _ := io.ReadAll(r.Body)
+		on := string(how) == "on"
+		err := setAutostart(on)
+		if err == nil {
+			n.stay.Store(on)
+		}
+		answer(w, err)
+		return
+	}
+	if r.URL.Path == "/local/name" && r.Method == "POST" {
+		name, _ := io.ReadAll(r.Body)
+		n.store.setName(shortName(string(name)))
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -757,8 +797,12 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 			Files     []pickedFile `json:"files"`     // chosen outside the page
 			Skipped   bool         `json:"skipped"`   // some of them could not be used
 			System    string       `json:"system"`    // "windows", "darwin" or "linux"
+			To        string       `json:"to"`        // the name of the device that gets the files, or ""
 			Shortcuts string       `json:"shortcuts"` // "on", "off", or "" if impossible
-		}{Name: n.name, Found: []entry{}, Files: []pickedFile{}, System: runtime.GOOS}
+			Autostart bool         `json:"autostart"`
+			Icons     []string     `json:"icons"` // names of the devices that have an icon
+		}{Name: n.name, Found: []entry{}, Files: []pickedFile{}, System: runtime.GOOS,
+			Autostart: hasAutostart(), Icons: n.store.iconNames()}
 		if installed() != "" {
 			state.Shortcuts = "off"
 			if hasShortcuts() {
@@ -781,7 +825,7 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		state.Files, state.Skipped = append(state.Files, n.waiting...), n.skipped
+		state.Files, state.Skipped, state.To = append(state.Files, n.waiting...), n.skipped, n.sendTo
 		for _, p := range n.found {
 			state.Found = append(state.Found, entry{p.name, p.addr})
 		}
