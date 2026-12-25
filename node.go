@@ -86,6 +86,9 @@ type node struct {
 
 	stay    atomic.Bool // wait for files without a page
 	standby []byte      // what the stand-in got when it joined; see standby.go
+
+	updating sync.Mutex
+	restart  func(program string) error // continues as the new version
 }
 
 type membership struct {
@@ -99,7 +102,8 @@ type membership struct {
 func newNode(name string, port int, plain bool, cert tls.Certificate, s *store) *node {
 	n := &node{id: newID(), ownerKey: newID(), name: name, port: port, cert: cert, store: s,
 		refused: map[string]time.Time{}, tickets: map[string]time.Time{}, picked: map[string]pickedFile{}, announced: func(string) {},
-		pairing: &pairing{print: sha256.Sum256(cert.Certificate[0])}, quit: func() { os.Exit(0) }}
+		pairing: &pairing{print: sha256.Sum256(cert.Certificate[0])}, quit: func() { os.Exit(0) },
+		restart: func(program string) error { return become(program, restartArgs(), justUpdated+"=1") }}
 	n.plain.Store(plain)
 	n.host()
 	return n
@@ -646,8 +650,9 @@ func (n *node) fromOwner(r *http.Request) bool {
 
 // instance is how a running AllDrop answers a second start by the same user.
 type instance struct {
-	Run   string `json:"run"`
-	Proof string `json:"proof"`
+	Run     string `json:"run"`
+	Proof   string `json:"proof"`
+	Version string `json:"version"`
 }
 
 // proveInstance includes the port, so that a program on one port cannot pass on
@@ -709,7 +714,7 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(instance{n.id, n.store.proveInstance(n.port, n.id, nonce)})
+		json.NewEncoder(w).Encode(instance{n.id, n.store.proveInstance(n.port, n.id, nonce), version})
 		return
 	}
 	if r.URL.Path == "/local/pick" && r.Method == "POST" {
@@ -723,6 +728,10 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/local/quit" && r.Method == "POST" {
 		w.WriteHeader(http.StatusNoContent)
 		time.AfterFunc(300*time.Millisecond, n.quit) // after the answer
+		return
+	}
+	if r.URL.Path == "/local/update" && r.Method == "POST" {
+		n.serveUpdate(w, r)
 		return
 	}
 	if r.URL.Path == "/local/taken" && r.Method == "POST" {
@@ -801,8 +810,10 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 			Shortcuts string       `json:"shortcuts"` // "on", "off", or "" if impossible
 			Autostart bool         `json:"autostart"`
 			Icons     []string     `json:"icons"` // names of the devices that have an icon
+			Version   string       `json:"version"`
+			Updates   bool         `json:"updates"` // AllDrop can look for new versions
 		}{Name: n.name, Found: []entry{}, Files: []pickedFile{}, System: runtime.GOOS,
-			Autostart: hasAutostart(), Icons: n.store.iconNames()}
+			Autostart: hasAutostart(), Icons: n.store.iconNames(), Version: version, Updates: canUpdate()}
 		if installed() != "" {
 			state.Shortcuts = "off"
 			if hasShortcuts() {

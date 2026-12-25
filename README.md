@@ -2,7 +2,7 @@
 
 Send files between computers on the same network: Linux to Windows, Windows to macOS, macOS to Linux. Like AirDrop, for every system.
 
-One small program per computer. No installation needed, no account, no internet connection, no cloud. Phones and tablets can join too, with only a web browser.
+One small program per computer. No installation needed, no account, no cloud, and no internet connection except to look for updates. Phones and tablets can join too, with only a web browser.
 
 ## Use it
 
@@ -54,6 +54,12 @@ chmod +x alldrop && ./alldrop
 
 Requires Windows 10, macOS 13 or Linux kernel 3.2, or newer.
 
+## Update
+
+When AllDrop's page opens, it asks GitHub whether there is a newer version, and shows *Update now* if there is one. One click downloads it, replaces the old version and opens AllDrop again; settings and known computers stay. *Check for updates* at the bottom of the page does the same at any time. After an update, macOS may ask its question about the local network once more.
+
+Versions up to v0.9.0 have no such button. Download the new version once and open it: it closes the old one and takes its place, also for the shortcuts.
+
 ## Options
 
 | Option | Meaning |
@@ -76,6 +82,7 @@ Files after the options are shown on the page, ready to send: `alldrop photo.jpg
 - **Guests stay guests.** Phones and other people's computers use a separate guest code. It ends when AllDrop stops or when you switch phones to *encrypted*, and never makes a device trusted. Their names always end in *(guest)*, so a guest cannot pass for one of your computers.
 - **Guessing is limited** to 10 wrong codes per minute and device, and 300 per minute in total.
 - **You accept every transfer.** Nothing is saved until you choose *Save*.
+- **Updates are signed.** AllDrop installs only newer versions that carry its maker's signature. The key for it is not on GitHub, and the signed files are built outside GitHub. So taking over the GitHub account is not enough to send you a false update.
 - **Local networks only.** AllDrop does not answer connections from the internet.
 - **Other websites and other users of the computer are locked out.** Only the page that AllDrop opens can control it, and only until AllDrop stops.
 
@@ -96,9 +103,9 @@ Found a security problem? Please report it privately with *Report a vulnerabilit
 
 ## Project status
 
-As of 25 December 2026, v0.8.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0 and sending with a right click, new in v0.8.0, have only been tried on simulated computers.
+As of 25 December 2026, v0.10.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0, sending with a right click, new in v0.8.0, waiting in the background and icons per person, new in v0.9.0, and updating with one click, new in v0.10.0, have only been tried on simulated computers.
 
-**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
+**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.10.0: updating with one click. New in v0.9.0: starting with the computer and waiting in the background, and on Windows a desktop icon per person. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
 
 **Tested**
 
@@ -112,10 +119,13 @@ As of 25 December 2026, v0.8.0. AllDrop works in every test so far, but it is yo
 | The page: pairing, 30 MB in both directions, a phone's browser with and without encryption, closing | v0.6.0, and again after its redesign, two simulated computers on Linux, in Chromium |
 | Sending with a right click, new in v0.8.0 | The page with 30 MB, two simulated computers on Linux, in Chromium. On GitHub's Windows and macOS computers for every change: the menu entry starts AllDrop with the file |
 | Sending files between a real Windows computer and a real Mac | v0.6.0, by the owner on 24 December 2026. The direction and the file sizes were not recorded |
+| Memory and processor use while waiting in the background, v0.9.0 | Two computers simulated on Linux, 5 minutes: at most 15 MB and less than 0.05% of a processor. About 4 hours of searching for computers, sped up to 72 seconds: 16 to 17 MB, without growth. 40 transfers of 50 MB: at most 17 MB |
+| Updating with one click, new in v0.10.0 | On Linux in Chromium, from the button to the new page. On GitHub's Windows and macOS computers for every change: a running AllDrop replaces itself, and refuses files that are changed, signed by someone else or older |
 
 **Not tested yet**
 
-- [ ] Starting with the computer and icons per person, new after v0.8.0, on real computers. They were tried with two simulated computers on Linux, and on GitHub's computers
+- [ ] Updating with one click, new in v0.10.0, on real computers. It was tried in Chromium on Linux, and on GitHub's Windows and macOS computers
+- [ ] Starting with the computer and icons per person, new in v0.9.0, on real computers. They were tried with two simulated computers on Linux, and on GitHub's computers
 - [ ] Sending with a right click on real computers, and in the file managers of GNOME and KDE
 - [ ] The redesigned page of v0.7.0 on real computers
 - [ ] Sending to or from a real Linux computer, and between two real computers with the same system
@@ -123,7 +133,7 @@ As of 25 December 2026, v0.8.0. AllDrop works in every test so far, but it is yo
 - [ ] A real iPhone, iPad or Android device, and any browser other than Chromium
 - [ ] Very large files, slow or unstable Wi-Fi, and a computer that goes to sleep during a transfer
 
-**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 were reviewed too, in a small review of only the changed code. It found two minor holes, fixed in v0.7.0: a one-time link that other users of a Mac could see if the browser did not open, and a guest code that stayed valid after phones were switched from *easy* to *encrypted*. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. The changes in v0.7.0 and v0.8.0 have not had a separate review. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
+**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 were reviewed too, in a small review of only the changed code. It found two minor holes, fixed in v0.7.0: a one-time link that other users of a Mac could see if the browser did not open, and a guest code that stayed valid after phones were switched from *easy* to *encrypted*. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. The changes from v0.7.0 to v0.10.0, among them the updates, had a small review too. It found that a changed draft on GitHub could have been signed; since then, the signed files are built on the maker's own computer. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
 
 **Known limits**
 
@@ -134,6 +144,7 @@ As of 25 December 2026, v0.8.0. AllDrop works in every test so far, but it is yo
 - The programs are not signed, so Windows and macOS may warn.
 - On Windows and macOS, AllDrop does not check which user of the computer opens the link to its page. The link works once, for 10 minutes.
 - Someone on the network can still disturb it, for example with many fake computers that slow down the search.
+- An update waits until files that pass through this computer have been sent. A very slow transfer can delay it; the new version is then used from the next start.
 
 If you find a bug, please [open an issue](https://github.com/Abtektas/alldrop/issues).
 
@@ -144,7 +155,7 @@ A proposed order, not a promise; there are no dates.
 **Next: prove that it works on real devices**
 
 - [x] Send files between a real Windows computer and a real Mac
-- [ ] Try the redesigned page of v0.7.0 and the right click of v0.8.0 on real computers
+- [ ] Try the redesigned page of v0.7.0, the right click of v0.8.0 and the background mode of v0.9.0 on real computers
 - [ ] Send files to and from a real Linux computer
 - [ ] Find out whether the page opens on the Windows computer where v0.5.1 showed only a terminal
 - [ ] Try a real iPhone and a real Android phone, with both the *easy* and the *encrypted* choice
@@ -155,8 +166,9 @@ A proposed order, not a promise; there are no dates.
 
 - [x] Send with a right click or by dropping files on an icon, in v0.8.0
 - [ ] Continue an interrupted file instead of starting again
-- [x] A desktop icon on Windows for each person, which sends a dropped file straight to them; after v0.8.0
-- [x] Start with the computer, and open the page when a file arrives; after v0.8.0
+- [x] A desktop icon on Windows for each person, which sends a dropped file straight to them, in v0.9.0
+- [x] Start with the computer, and open the page when a file arrives, in v0.9.0
+- [x] Update AllDrop with one click on its page, in v0.10.0
 - [ ] Send folders without zipping them first
 - [ ] Test very large files, unstable Wi-Fi and sleeping computers
 
@@ -182,6 +194,8 @@ You need [Go](https://go.dev/dl/) 1.25 or newer. There are no other dependencies
 go build        # for this computer
 ./build.sh      # for every platform, into dist/; the Mac app only on a Mac
 ```
+
+To release a version, push its tag. GitHub tests it and makes a draft. Then check out the tag on the Mac that has the signing key and run `./sign.sh v1.2.3`. It builds the files again from that commit, signs them and publishes the release.
 
 ## License
 
