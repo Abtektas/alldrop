@@ -77,6 +77,9 @@ button:disabled { opacity: .55; cursor: default }
 .row .soft { white-space: nowrap; font-variant-numeric: tabular-nums }
 .done { color: var(--accent); font-weight: 600 }
 .done::before { content: "✓ " }
+.bad { color: var(--bad); font-size: 20px; font-weight: 600 }
+.bad::before { content: "✕ " }
+.card.failed { outline: 3px solid var(--bad) }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px }
 progress { width: 100%; height: 12px; accent-color: var(--accent) }
 
@@ -265,6 +268,20 @@ const turkish = {
   "Sending. Keep this page open.": "Gönderiliyor. Bu sayfayı açık tutun.",
   "All files sent.": "Bütün dosyalar gönderildi.",
   "Transfer ended.": "Aktarım sona erdi.",
+  "{0} declined.": "{0} kabul etmedi.",
+  "{0} stopped the transfer.": "{0} aktarımı durdurdu.",
+  "{0} cancelled.": "{0} vazgeçti.",
+  "{0} is no longer connected.": "{0} artık bağlı değil.",
+  "The connection was lost.": "Bağlantı koptu.",
+  "You cancelled.": "İptal ettiniz.",
+  "The file was not sent.": "Dosya gönderilmedi.",
+  "The files were not sent.": "Dosyalar gönderilmedi.",
+  "Not all files were sent.": "Dosyaların hepsi gönderilemedi.",
+  "To get it again, press “Try again” on {0}.": "Yeniden almak için {0} ekranında “Tekrar dene”ye basın.",
+  "{0} is not connected now. Check that AllDrop is open there.": "{0} şu anda bağlı değil. Orada AllDrop'un açık olduğuna bakın.",
+  "Nothing is moving. Check that both devices are on and connected.": "Aktarım ilerlemiyor. İki cihazın da açık ve bağlı olduğuna bakın.",
+  "Not sent": "Gönderilemedi",
+  "Not everything arrived. Press “Try again”.": "Dosyaların hepsi gelmedi. “Tekrar dene”ye basın.",
   "Cancel": "İptal",
   "Close": "Kapat",
   "Sent": "Gönderildi",
@@ -616,10 +633,14 @@ function connect() {
     $("risk").hidden = !($("warns").hidden = d.link.startsWith("http:"));
     $("qr").src = "/qr.svg?token=" + token + "&for=" + encodeURIComponent(d.link); // a new picture for a new address
   });
-  on("devices", showDevices);
+  on("devices", list => {
+    showDevices(list);
+    for (const s of sent.values()) s.here(list.some(d => d.id === s.to));
+  });
   on("offer", showOffer);
   on("pull", upload);
   on("saved", d => received.get(d.id)?.finished(d.file, d.ok));
+  on("ended", d => { received.get(d.id)?.gone(d.why); sent.get(d.id)?.gone(d.why); });
   on("gone", id => { received.get(id)?.gone(); sent.get(id)?.gone(); });
 }
 
@@ -704,36 +725,60 @@ async function offer(to, files) {
   }
   status("");
   const ui = card($("outbox"), t("To {0}", shownName(to.name)), files), done = new Set();
-  let over = false;
-  const note = el("p", t("Waiting for {0} to accept. Keep this page open.", shownName(to.name)), "soft");
-  const bar = el("progress"), parts = files.map(() => 0);
+  const name = shownName(to.name), failed = new Set();
+  let over = false, why = "", begun = false, active = null, away = false, stuck = false, timer;
+  const note = el("p"), bar = el("progress"), parts = files.map(() => 0);
+  note.setAttribute("role", "status");
   bar.max = files.reduce((sum, f) => sum + f.size, 0) || 1;
   bar.value = 0;
-  bar.hidden = true;
   ui.c.insertBefore(note, ui.actions);
   ui.c.insertBefore(bar, ui.actions);
   const cancel = button(t("Cancel"), () => post("/decline?id=" + id));
   ui.actions.append(cancel);
+  const close = () => {
+    if (!over) post("/decline?id=" + id);
+    document.title = "AllDrop";
+    ui.c.remove();
+    sent.delete(id);
+  };
+  const missing = () => t(files.length === 1 ? "The file was not sent." : done.size ? "Not all files were sent." : "The files were not sent.");
+  // Says how it goes. Anything that needs attention is red, also in the tab.
+  function show() {
+    const all = done.size === files.length, sending = active !== null;
+    let text, look = "bad";
+    if (all) [text, look] = [t("All files sent."), "done"];
+    else if (over && why === "cancelled") [text, look] = [t("You cancelled.") + " " + missing(), "soft"];
+    else if (over) text = t(why === "declined" ? (begun ? "{0} stopped the transfer." : "{0} declined.")
+      : why === "left" ? "{0} is no longer connected." : "The connection was lost.", name) + " " + missing();
+    else if (sending && stuck) text = t("Nothing is moving. Check that both devices are on and connected.");
+    else if (!sending && away) text = t("{0} is not connected now. Check that AllDrop is open there.", name);
+    else if (!sending && failed.size) text = missing() + " " + t("To get it again, press “Try again” on {0}.", name);
+    else [text, look] = [begun ? t("Sending. Keep this page open.") : t("Waiting for {0} to accept. Keep this page open.", name), "soft"];
+    bar.hidden = all || over || !sending;
+    if (all || over) { cancel.textContent = t("Close"); cancel.onclick = close; }
+    if (note.textContent === text) return;
+    note.textContent = text;
+    note.className = look;
+    ui.c.classList.toggle("failed", look === "bad");
+    document.title = look === "bad" ? t("Not sent") + " – AllDrop" : "AllDrop";
+    if (look === "bad") ui.c.scrollIntoView({ block: "nearest" });
+  }
+  function watch() {
+    clearTimeout(timer);
+    stuck = false;
+    if (active !== null) timer = setTimeout(() => { stuck = true; show(); }, 20000);
+  }
+  function stop(i) { if (active === i) active = null; watch(); show(); }
+  show();
   sent.set(id, {
-    files, rows: ui.rows,
+    files, rows: ui.rows, to: to.id,
     open: () => !over && done.size < files.length,
-    started() { note.textContent = t("Sending. Keep this page open."); bar.hidden = false; },
-    progress(i, part) { parts[i] = part * files[i].size; bar.value = parts.reduce((a, b) => a + b, 0); },
-    finished(i) {
-      done.add(i);
-      if (done.size < files.length) return;
-      note.textContent = t("All files sent.");
-      note.className = "done";
-      bar.hidden = true;
-      cancel.textContent = t("Close");
-    },
-    gone() {
-      over = true;
-      note.textContent = t(done.size === files.length ? "All files sent." : "Transfer ended.");
-      bar.hidden = true;
-      cancel.textContent = t("Close");
-      cancel.onclick = () => { ui.c.remove(); sent.delete(id); };
-    },
+    started(i) { begun = true; active = i; failed.delete(i); watch(); show(); },
+    progress(i, part) { parts[i] = part * files[i].size; bar.value = parts.reduce((a, b) => a + b, 0); watch(); show(); },
+    finished(i) { done.add(i); stop(i); },
+    failed(i) { ui.rows[i].state.textContent = t("Interrupted"); failed.add(i); stop(i); },
+    here(online) { away = !online; show(); },
+    gone(reason) { if (over) return; over = true; why = reason; show(); },
   });
   return true;
 }
@@ -741,7 +786,7 @@ function upload(d) {
   const s = sent.get(d.id);
   if (!s) return;
   const f = s.files[d.file], state = s.rows[d.file].state, x = new XMLHttpRequest();
-  s.started();
+  s.started(d.file);
   if (f.id) return uploadChosen(d, s, f, state);
   x.open("POST", "/put/" + d.pull);
   x.setRequestHeader("X-Token", token);
@@ -750,8 +795,8 @@ function upload(d) {
     state.textContent = Math.floor(part * 100) + "%";
     s.progress(d.file, part);
   };
-  x.onload = () => { if (x.status === 204) { state.textContent = t("Sent"); s.finished(d.file); } else state.textContent = t("Interrupted"); };
-  x.onerror = () => { state.textContent = t("Interrupted"); };
+  x.onload = () => { if (x.status === 204) { state.textContent = t("Sent"); s.finished(d.file); } else s.failed(d.file); };
+  x.onerror = () => s.failed(d.file);
   x.send(f);
 }
 
@@ -776,9 +821,10 @@ async function uploadChosen(d, s, f, state) {
       }
     }
   } catch {}
-  if (ok) s.progress(d.file, 1);
-  state.textContent = t(ok ? "Sent" : "Interrupted");
-  if (ok) s.finished(d.file);
+  if (!ok) return s.failed(d.file);
+  s.progress(d.file, 1);
+  state.textContent = t("Sent");
+  s.finished(d.file);
 }
 
 // Receiving: the browser downloads each file, one after another.
@@ -787,7 +833,8 @@ function showOffer(d) {
   document.title = t("File from {0}", d.from) + " – AllDrop";
   const ui = card($("inbox"), t(d.files.length === 1 ? "{0} wants to send you a file" : "{0} wants to send you {1} files", shownName(d.from), d.files.length), d.files);
   let queue = [], busy = false, over = false;
-  const done = new Set();
+  const done = new Set(), problem = el("p", t("Not everything arrived. Press “Try again”."), "bad");
+  problem.setAttribute("role", "status");
   const next = () => {
     if (busy || over || !queue.length) return;
     busy = true;
@@ -801,6 +848,7 @@ function showOffer(d) {
     document.title = "AllDrop";
     queue = d.files.map((_, i) => i).filter(i => !done.has(i));
     save.disabled = true;
+    problem.remove();
     next();
   }, "main");
   const close = button(t("Decline"), () => post("/decline?id=" + d.id));
@@ -821,14 +869,19 @@ function showOffer(d) {
         ui.c.insertBefore(el("p", t("Saved. Look in your Downloads folder."), "done"), ui.actions);
         close.className = "main";
         close.textContent = t("Close");
-      } else save.textContent = t("Try again");
+      } else {
+        save.textContent = t("Try again");
+        if (!over) ui.c.insertBefore(problem, ui.actions);
+      }
     },
-    gone() {
+    gone(why) {
       if (over) return;
       over = true;
+      problem.remove();
       if (done.size === d.files.length) return remove();
       save.remove();
-      ui.c.append(el("p", t("Transfer ended."), "soft"));
+      const text = { cancelled: "{0} cancelled.", left: "{0} is no longer connected." }[why] || "Transfer ended.";
+      ui.c.insertBefore(el("p", t(text, shownName(d.from)), "soft"), ui.actions);
       close.textContent = t("Close");
       close.onclick = remove;
     },

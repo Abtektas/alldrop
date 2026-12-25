@@ -185,6 +185,11 @@ func TestInterrupted(t *testing.T) {
 func TestDecline(t *testing.T) {
 	from, to, id := setup(t, 1)
 	to.post("/decline?id="+id, nil)
+	var ended struct{ ID, Why string }
+	from.wait("ended", &ended)
+	if ended.ID != id || ended.Why != "declined" {
+		t.Error("the sender does not learn that the receiver declined: ", ended)
+	}
 	var gone string
 	from.wait("gone", &gone)
 	if r, _ := http.Get(to.base + "/get/" + id + "/0"); gone != id || r.StatusCode != 204 {

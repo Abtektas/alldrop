@@ -396,12 +396,21 @@ func (h *hub) forget(d *device) {
 		return
 	}
 	delete(h.devices, d.token)
-	for id, t := range h.transfers {
+	for _, t := range h.transfers {
 		if t.from == d || t.to == d {
-			delete(h.transfers, id)
-			h.send(t.from, "gone", id)
-			h.send(t.to, "gone", id)
+			h.end(t, "left")
 		}
+	}
+}
+
+// end removes a transfer and tells both sides why: "declined" (by the
+// receiver), "cancelled" (by the sender) or "left" (one side is gone). Pages
+// of older versions only know "gone". The caller holds h.mu.
+func (h *hub) end(t *transfer, why string) {
+	delete(h.transfers, t.id)
+	for _, d := range []*device{t.from, t.to} {
+		h.send(d, "ended", map[string]string{"id": t.id, "why": why})
+		h.send(d, "gone", t.id)
 	}
 }
 
@@ -478,9 +487,11 @@ func (h *hub) serveDecline(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown transfer", http.StatusNotFound)
 		return
 	}
-	delete(h.transfers, id)
-	h.send(t.from, "gone", id)
-	h.send(t.to, "gone", id)
+	if t.to == d {
+		h.end(t, "declined")
+	} else {
+		h.end(t, "cancelled")
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
