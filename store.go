@@ -20,6 +20,10 @@ type store struct {
 	Name  string       `json:"name,omitempty"`  // that the owner chose for this computer
 	Icons []personIcon `json:"icons,omitempty"` // made on the desktop
 
+	// Where received files go: "" is AllDrop in the documents, "desktop" is
+	// AllDrop on the desktop, and anything else a path.
+	Folder string `json:"folder,omitempty"`
+
 	path string
 	mu   sync.Mutex
 }

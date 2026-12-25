@@ -10,6 +10,10 @@ One small program per computer. No installation needed, no account, no cloud, an
 2. The first time, each page shows its own code. Type the code of one computer on the other; one direction is enough. After that they connect by themselves.
 3. Click a computer and choose files, or drop them on it. Then choose *Save* on the other side.
 
+**Received files** always go to the folder *AllDrop* in your documents. Under *Settings* you can take the desktop instead, or any other folder. AllDrop never replaces a file that is there already; the new one gets a number. If it cannot use the folder, for example because a disk is not connected, the browser saves the files among its downloads, and the page says so. Phones and guests always use their browser's downloads.
+
+**Notifications:** when AllDrop's page is not in front, the system shows a notification if someone offers you a file, and when a transfer is done or fails. *Settings* can turn them off, or let the browser show them, so that a click on one opens the page. On Linux this needs `notify-send`, and choosing another folder needs `zenity` or `kdialog`.
+
 *History* shows what was sent and received, with whom and when. It holds the last 200 transfers, stays in this browser and can be cleared.
 
 **Faster: send with a right click.** Choose *Settings*, then *Send with a right click* on AllDrop's page once. After that:
@@ -83,7 +87,7 @@ Files after the options are shown on the page, ready to send: `alldrop photo.jpg
 - **Your computers recognize each other.** Adding a computer needs a six-character code that works once and changes every few minutes. The code itself is never sent, and a computer that only pretends to be yours can test at most two guesses each time you enter it ([CPace](https://datatracker.ietf.org/doc/draft-irtf-cfrg-cpace/)). From then on both computers check each other's keys every time, so nobody in between can read or change the files. No certificate warning appears between computers.
 - **Guests stay guests.** Phones and other people's computers use a separate guest code. It ends when AllDrop stops or when you switch phones to *encrypted*, and never makes a device trusted. Their names always end in *(guest)*, so a guest cannot pass for one of your computers.
 - **Guessing is limited** to 10 wrong codes per minute and device, and 300 per minute in total.
-- **You accept every transfer.** Nothing is saved until you choose *Save*.
+- **You accept every transfer.** Nothing is saved until you choose *Save*. A sender cannot choose the folder or replace your files, and on Windows and macOS received files carry the same mark as downloads, so the system warns before it runs a program.
 - **Updates are signed.** AllDrop installs only newer versions that carry its maker's signature. The key for it is not on GitHub, and the signed files are built outside GitHub. So taking over the GitHub account is not enough to send you a false update.
 - **Local networks only.** AllDrop does not answer connections from the internet.
 - **Other websites and other users of the computer are locked out.** Only the page that AllDrop opens can control it, and only until AllDrop stops.
@@ -107,7 +111,7 @@ Found a security problem? Please report it privately with *Report a vulnerabilit
 
 As of 25 December 2026, v0.10.1. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0, sending with a right click, new in v0.8.0, waiting in the background and icons per person, new in v0.9.0, and updating with one click, new in v0.10.0, have only been tried on simulated computers.
 
-**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. After v0.10.1: more colors, an animal and a color for each person, one question at a time when several transfers arrive, and a history. New in v0.10.1: the sender sees clearly when a transfer is declined or fails. New in v0.10.0: updating with one click. New in v0.9.0: starting with the computer and waiting in the background, and on Windows a desktop icon per person. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
+**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. After v0.10.1: more colors, an animal and a color for each person, one question at a time when several transfers arrive, a history, a fixed folder for received files, and notifications of the system. New in v0.10.1: the sender sees clearly when a transfer is declined or fails. New in v0.10.0: updating with one click. New in v0.9.0: starting with the computer and waiting in the background, and on Windows a desktop icon per person. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
 
 **Tested**
 
@@ -126,6 +130,7 @@ As of 25 December 2026, v0.10.1. AllDrop works in every test so far, but it is y
 
 **Not tested yet**
 
+- [ ] The folder for received files and the notifications, new after v0.10.1, on real computers, above all folders that OneDrive or iCloud has moved
 - [ ] The warnings of v0.10.1 about failed transfers, on real computers. They were tried in Chromium on Linux
 - [ ] Updating with one click, new in v0.10.0, on real computers. It was tried in Chromium on Linux, on GitHub's Windows and macOS computers, and on Linux with the published v0.10.0
 - [ ] Starting with the computer and icons per person, new in v0.9.0, on real computers. They were tried with two simulated computers on Linux, and on GitHub's computers
