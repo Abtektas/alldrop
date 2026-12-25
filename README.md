@@ -74,7 +74,7 @@ Found a security problem? Please report it privately with *Report a vulnerabilit
 
 ## Project status
 
-As of 24 December 2026, v0.7.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far.**
+As of 25 December 2026, v0.7.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0 has only been tried on simulated computers.
 
 **Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
 
@@ -92,6 +92,7 @@ As of 24 December 2026, v0.7.0. AllDrop works in every test so far, but it is yo
 
 **Not tested yet**
 
+- [ ] The redesigned page of v0.7.0 on real computers
 - [ ] Sending to or from a real Linux computer, and between two real computers with the same system
 - [ ] How the Windows program and the Mac app start on a real computer, with their questions about the network. The transfer above worked, but these steps were not recorded. On the one real Windows computer tried, v0.5.1 showed only its terminal window and no page. The cause is unknown; v0.6.0 starts in a different way, but it is not recorded whether its page opened there by itself
 - [ ] A real iPhone, iPad or Android device, and any browser other than Chromium
@@ -118,11 +119,12 @@ A proposed order, not a promise; there are no dates.
 **Next: prove that it works on real devices**
 
 - [x] Send files between a real Windows computer and a real Mac
+- [ ] Try the redesigned page of v0.7.0 on real computers
 - [ ] Send files to and from a real Linux computer
 - [ ] Find out whether the page opens on the Windows computer where v0.5.1 showed only a terminal
 - [ ] Try a real iPhone and a real Android phone, with both the *easy* and the *encrypted* choice
 - [ ] Fix what these tests find
-- [ ] Review the security of the changes in v0.6.0
+- [x] Review the security of the changes in v0.6.0; fixed in v0.7.0
 
 **Then: what is missing most when sending**
 
