@@ -18,9 +18,15 @@ One small program per computer. No installation needed, no account, no internet 
 | macOS, with the Mac app | Right-click them in the Finder and choose *Send with AllDrop*, under *Quick Actions* or *Services* |
 | Linux | The same in the file managers of GNOME (under *Scripts*) and KDE |
 
-AllDrop starts if necessary and shows the files; click the device that should get them. AllDrop must be open on the other computer too. The shortcuts start a copy of AllDrop in your user folder, so you can delete the download. The firewall or macOS may ask its questions once more for this copy. *Remove shortcuts* at the bottom of the page takes them away again; on a Mac, the copy in your *Applications* folder may stay.
+AllDrop starts if necessary and shows the files; click the device that should get them. AllDrop must be open on the other computer too, or wait there in the background (below).
 
-Keep the AllDrop page open on both computers while you send. To stop AllDrop, choose *Close AllDrop*; on Windows and with the Mac app it also stops two minutes after you close its page. The page is in English or Turkish. It does not matter which computer starts first or stops: the others stay connected.
+**One icon per person, on Windows:** *Desktop icon for …* on the page makes an icon that sends the files dropped on it straight to that computer. It finds the computer by its name, so make a new icon if the name changes.
+
+**Always ready to receive:** choose *Start with the computer*. AllDrop then waits in the background after you sign in, and its page opens by itself when someone offers you a file. Nothing is saved until you choose *Save*. While it waits, other people on the same network can see that AllDrop runs, so think twice on a laptop that you use in public places. *Close AllDrop* stops it until the next start.
+
+The shortcuts start a copy of AllDrop in your user folder, so you can delete the download. The firewall or macOS may ask its questions once more for this copy. *Remove shortcuts* at the bottom of the page takes them away again; on a Mac, the copy in your *Applications* folder may stay.
+
+Keep the AllDrop page open on both computers while you send, unless AllDrop waits in the background on the other one. To stop AllDrop, choose *Close AllDrop*; on Windows and with the Mac app it also stops two minutes after you close its page, unless it starts with the computer. The page is in English or Turkish. It does not matter which computer starts first or stops: the others stay connected.
 
 **Phones, tablets and guests:** open *Phone or guest*. The first time, choose how phones connect: *easy*, without a warning and without encryption, or *encrypted*, where the phone's browser [warns once](#security). Then scan the QR code, or open the link and enter the guest code. This works until AllDrop stops.
 
@@ -56,6 +62,9 @@ Requires Windows 10, macOS 13 or Linux kernel 3.2, or newer.
 | `-http` | Serve phones without encryption, like the *easy* choice on the page |
 | `-no-open` | Do not open the browser; print the link to this computer's page instead |
 | `-shortcuts en` | Add the icon and the right-click entry; `tr` for Turkish, `remove` to take them away |
+| `-to NAME` | Send the files to the device with this name, as soon as it is connected |
+| `-autostart on` | Start with the computer, in the background; `off` to stop that |
+| `-background` | Start without opening the page |
 | `-version` | Print the version |
 
 Files after the options are shown on the page, ready to send: `alldrop photo.jpg`.
@@ -106,6 +115,7 @@ As of 25 December 2026, v0.8.0. AllDrop works in every test so far, but it is yo
 
 **Not tested yet**
 
+- [ ] Starting with the computer and icons per person, new after v0.8.0, on real computers. They were tried with two simulated computers on Linux, and on GitHub's computers
 - [ ] Sending with a right click on real computers, and in the file managers of GNOME and KDE
 - [ ] The redesigned page of v0.7.0 on real computers
 - [ ] Sending to or from a real Linux computer, and between two real computers with the same system
@@ -119,7 +129,7 @@ As of 25 December 2026, v0.8.0. AllDrop works in every test so far, but it is yo
 
 - An interrupted file starts again from the beginning.
 - Folders cannot be sent; zip them first.
-- The AllDrop page must stay open on both sides.
+- The AllDrop page must stay open while files are sent. To receive, AllDrop must be open or wait in the background.
 - Computers find each other over IPv4 only.
 - The programs are not signed, so Windows and macOS may warn.
 - On Windows and macOS, AllDrop does not check which user of the computer opens the link to its page. The link works once, for 10 minutes.
@@ -145,8 +155,8 @@ A proposed order, not a promise; there are no dates.
 
 - [x] Send with a right click or by dropping files on an icon, in v0.8.0
 - [ ] Continue an interrupted file instead of starting again
-- [ ] A desktop icon on Windows for each person, which sends a dropped file straight to them
-- [ ] Start with the computer, and show a notification when a file arrives
+- [x] A desktop icon on Windows for each person, which sends a dropped file straight to them; after v0.8.0
+- [x] Start with the computer, and open the page when a file arrives; after v0.8.0
 - [ ] Send folders without zipping them first
 - [ ] Test very large files, unstable Wi-Fi and sleeping computers
 

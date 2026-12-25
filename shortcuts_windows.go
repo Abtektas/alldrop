@@ -36,14 +36,62 @@ func runsFrom(copy string) bool {
 // links are the icons: on the desktop and in the start menu. Files dropped on
 // the first one are sent, too.
 func links() (paths []string) {
-	const programs, desktop = 0x02, 0x10
-	for _, folder := range []uintptr{programs, desktop} {
-		buf := make([]uint16, syscall.MAX_PATH)
-		if r, _, _ := shell32.NewProc("SHGetFolderPathW").Call(0, folder, 0, 0, uintptr(unsafe.Pointer(&buf[0]))); r == 0 {
-			paths = append(paths, filepath.Join(syscall.UTF16ToString(buf), "AllDrop.lnk"))
+	for _, id := range []uintptr{programsFolder, desktopFolder} {
+		if dir := folder(id); dir != "" {
+			paths = append(paths, filepath.Join(dir, "AllDrop.lnk"))
 		}
 	}
 	return paths
+}
+
+const programsFolder, desktopFolder = 0x02, 0x10
+
+func folder(id uintptr) string {
+	buf := make([]uint16, syscall.MAX_PATH)
+	if r, _, _ := shell32.NewProc("SHGetFolderPathW").Call(0, id, 0, 0, uintptr(unsafe.Pointer(&buf[0]))); r != 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(buf)
+}
+
+func personIconPath(label string) string {
+	dir := folder(desktopFolder)
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, label+".lnk")
+}
+
+// makePersonIcon relies on Windows, which adds the paths of dropped files to
+// the arguments.
+func makePersonIcon(path, to string) error {
+	return createLink(path, installed(), "-to "+syscall.EscapeArg(to)+" --")
+}
+
+// runKey lists what starts when this user signs in.
+const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
+
+func hasAutostart() bool {
+	path, _ := syscall.UTF16PtrFromString(runKey)
+	name, _ := syscall.UTF16PtrFromString("AllDrop")
+	var key syscall.Handle
+	if syscall.RegOpenKeyEx(syscall.HKEY_CURRENT_USER, path, 0, syscall.KEY_READ, &key) != nil {
+		return false
+	}
+	defer syscall.RegCloseKey(key)
+	return syscall.RegQueryValueEx(key, name, nil, nil, nil, nil) == nil
+}
+
+func addAutostart() error { return setValue(runKey, "AllDrop", `"`+installed()+`" -background`) }
+
+func removeAutostart() error {
+	path, _ := syscall.UTF16PtrFromString(runKey)
+	name, _ := syscall.UTF16PtrFromString("AllDrop")
+	r, _, _ := advapi32.NewProc("RegDeleteKeyValueW").Call(uintptr(syscall.HKEY_CURRENT_USER), uintptr(unsafe.Pointer(path)), uintptr(unsafe.Pointer(name)))
+	if e := syscall.Errno(r); e != 0 && e != syscall.ERROR_FILE_NOT_FOUND {
+		return e
+	}
+	return nil
 }
 
 func hasShortcuts() bool {
@@ -64,7 +112,7 @@ func addShortcuts(text string) error {
 		setValue(menuKey, "MultiSelectModel", "Player"), // otherwise the entry is missing for more than 15 files
 		setValue(menuKey+`\command`, "", `"`+path+`" -- "%1"`))
 	for _, link := range links() {
-		err = errors.Join(err, createLink(link, path))
+		err = errors.Join(err, createLink(link, path, ""))
 	}
 	return err
 }
@@ -112,7 +160,7 @@ func (o *comObject) call(function int, args ...uintptr) error {
 }
 
 // createLink makes an icon that starts a program.
-func createLink(link, program string) error {
+func createLink(link, program, arguments string) error {
 	shellLink := syscall.GUID{Data1: 0x00021401, Data4: [8]byte{0xC0, 7: 0x46}}
 	iShellLink := syscall.GUID{Data1: 0x000214F9, Data4: [8]byte{0xC0, 7: 0x46}}
 	iPersistFile := syscall.GUID{Data1: 0x0000010B, Data4: [8]byte{0xC0, 7: 0x46}}
@@ -121,6 +169,7 @@ func createLink(link, program string) error {
 		apartment = 2
 		// Places in the lists of functions
 		queryInterface, release = 0, 2
+		setArguments            = 11
 		setPath, save           = 20, 6
 	)
 	to, err := syscall.UTF16PtrFromString(link)
@@ -128,6 +177,10 @@ func createLink(link, program string) error {
 		return err
 	}
 	from, err := syscall.UTF16PtrFromString(program)
+	if err != nil {
+		return err
+	}
+	args, err := syscall.UTF16PtrFromString(arguments)
 	if err != nil {
 		return err
 	}
@@ -144,6 +197,9 @@ func createLink(link, program string) error {
 	}
 	defer l.call(release)
 	if err := l.call(setPath, uintptr(unsafe.Pointer(from))); err != nil {
+		return err
+	}
+	if err := l.call(setArguments, uintptr(unsafe.Pointer(args))); err != nil {
 		return err
 	}
 	if err := l.call(queryInterface, uintptr(unsafe.Pointer(&iPersistFile)), uintptr(unsafe.Pointer(&f))); err != nil {

@@ -83,7 +83,8 @@ progress { width: 100%; height: 12px; accent-color: var(--accent) }
 #more { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 32px }
 .plus { display: flex; align-items: center; gap: 10px }
 .plus svg { width: 24px; height: 24px; color: var(--accent) }
-.plus[aria-expanded=true] { background: var(--tint); border-color: var(--accent) }
+#icons { display: contents }
+.plus[aria-pressed=true], .plus[aria-expanded=true] { background: var(--tint); border-color: var(--accent) }
 .option { display: block; width: 100%; margin-top: 12px; padding: 16px 20px; border-radius: 16px; text-align: left }
 .option small { display: block; font-size: 16px; font-weight: 400; color: var(--soft) }
 .join { display: flex; flex-wrap: wrap; gap: 20px; align-items: center }
@@ -104,6 +105,7 @@ footer button:hover { color: var(--text); text-decoration: underline }
 <body>
 <svg hidden>
   <symbol id="computer" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="power" viewBox="0 0 24 24"><path d="M12 3v8M7 6.500a7.500 7.500 0 1 0 10 0"/></symbol>
   <symbol id="pointer" viewBox="0 0 24 24"><path d="M6 3l12 10-6 1-3 6z"/></symbol>
   <symbol id="mobile" viewBox="0 0 24 24"><rect x="6.500" y="2.500" width="11" height="19" rx="2.500"/><path d="M11 18.500h2"/></symbol>
 </svg>
@@ -160,6 +162,8 @@ footer button:hover { color: var(--text); text-decoration: underline }
     <button type="button" id="add" class="plus" aria-controls="computers" hidden><svg aria-hidden="true"><use href="#computer"/></svg><span data-t>Add a computer</span></button>
     <button type="button" id="invite" class="plus" aria-controls="phone"><svg aria-hidden="true"><use href="#mobile"/></svg><span data-t>Phone or guest</span></button>
     <button type="button" id="shortcut" class="plus" hidden><svg aria-hidden="true"><use href="#pointer"/></svg><span data-t>Send with a right click</span></button>
+    <button type="button" id="autostart" class="plus" aria-pressed="false" hidden><svg aria-hidden="true"><use href="#power"/></svg><span></span></button>
+    <div id="icons"></div>
   </div>
 
   <p id="open" class="soft center" hidden data-t>Phones connect without encryption. Good at home, but not on a shared network.</p>
@@ -275,6 +279,14 @@ const turkish = {
   "Saved. Look in your Downloads folder.": "Kaydedildi. İndirilenler klasörüne bakın.",
   "Try again": "Tekrar dene",
   "Send with a right click": "Sağ tıkla gönder",
+  "Start with the computer": "Bilgisayarla birlikte açılsın",
+  "Starts with the computer": "Bilgisayarla birlikte açılıyor",
+  "Done. AllDrop now starts with this computer and waits in the background. When someone sends you a file, this page opens by itself.": "Tamam. AllDrop artık bilgisayarla birlikte açılıp arka planda bekler. Biri dosya gönderince bu sayfa kendiliğinden açılır.",
+  "AllDrop no longer starts with the computer.": "AllDrop artık bilgisayarla birlikte açılmayacak.",
+  "Desktop icon for {0}": "{0} için masaüstü simgesi",
+  "Send to {0}": "Gönder - {0}",
+  "Done. Drop files on the icon “{0}” on your desktop to send them straight to that device.": "Tamam. Masaüstündeki “{0}” simgesine bıraktığınız dosyalar doğrudan o cihaza gider.",
+  "They go to {0} as soon as AllDrop is open there. Or click another device.": "{0} tarafında AllDrop açılınca oraya gider. İsterseniz başka bir cihaza tıklayın.",
   "Remove shortcuts": "Kısayolları kaldır",
   "The shortcuts are removed.": "Kısayollar kaldırıldı.",
   "That did not work: {0}": "Olmadı: {0}",
@@ -344,8 +356,12 @@ $("name").value = saved || given || guess();
 $("name").onchange = () => {
   $("name").value = $("name").value.trim() || guess();
   try { localStorage.setItem("name", $("name").value); } catch {}
+  tellName();
   if (token) connect();
 };
+
+// AllDrop uses the name too, when it waits without a page.
+function tellName() { if (key) local("name", $("name").value).catch(() => {}); }
 
 function showRoom(joined) {
   $("room").hidden = !joined;
@@ -441,7 +457,7 @@ function connectForm(title, label, addr) {
 }
 
 // Files that were chosen outside the page, by a right click or AllDrop's icon.
-let waiting = [], offering = false;
+let waiting = [], offering = false, sendTo = "";
 function showWaiting() {
   $("waiting").hidden = !waiting.length;
   $("ready").textContent = t(waiting.length === 1 ? "Ready to send: 1 file" : "Ready to send: {0} files", waiting.length);
@@ -450,7 +466,7 @@ function showWaiting() {
     row.append(el("span", f.name), el("span", size(f.size), "soft"));
     return row;
   }));
-  $("how").textContent = t(others ? "Click a device to send it there." : "Connect a device, then click it to send.");
+  $("how").textContent = sendTo ? t("They go to {0} as soon as AllDrop is open there. Or click another device.", sendTo) : t(others ? "Click a device to send it there." : "Connect a device, then click it to send.");
   // Above the first steps if there is nobody to send to yet.
   if (others) $("devices").before($("waiting")); else $("computers").before($("waiting"));
   for (const hint of document.querySelectorAll("#send > .soft")) hint.hidden = waiting.length > 0;
@@ -469,21 +485,36 @@ async function offerWaiting(to) {
   offering = false;
 }
 
-async function setShortcuts(how, text) {
-  $("shortcut").disabled = $("unshortcut").disabled = true;
+async function setUp(path, how, text, ...values) {
+  $("more").inert = $("unshortcut").disabled = true;
   try {
-    const r = await local("shortcuts", how);
-    if (r.ok) status(t(text), true); else status(t("That did not work: {0}", await r.text()));
+    const r = await local(path, how);
+    if (r.ok) status(t(text, ...values), true); else status(t("That did not work: {0}", await r.text()));
   } catch {}
-  $("shortcut").disabled = $("unshortcut").disabled = false;
+  $("more").inert = $("unshortcut").disabled = false;
   $("status").scrollIntoView({ block: "nearest" });
 }
+$("autostart").onclick = () => $("autostart").getAttribute("aria-pressed") === "true"
+  ? setUp("autostart", "off", "AllDrop no longer starts with the computer.")
+  : setUp("autostart", "on", "Done. AllDrop now starts with this computer and waits in the background. When someone sends you a file, this page opens by itself.");
+// Guests come and go, so only the owner's computers can have an icon.
+let iconsFor = "";
+function showIcons(icons) {
+  const names = system !== "windows" ? [] : online.map(d => d.name).filter(n => !/ \(guest( \d+)?\)$/.test(n) && !icons.includes(n));
+  if (names.join("\n") === iconsFor) return;
+  iconsFor = names.join("\n");
+  $("icons").replaceChildren(...names.map(name => {
+    const label = t("Send to {0}", name);
+    return button(t("Desktop icon for {0}", name), () => setUp("icon", JSON.stringify({ to: name, label }),
+      "Done. Drop files on the icon “{0}” on your desktop to send them straight to that device.", label), "plus");
+  }));
+}
 let system = "";
-$("shortcut").onclick = () => setShortcuts(inTurkish ? "tr" : "en", {
+$("shortcut").onclick = () => setUp("shortcuts", inTurkish ? "tr" : "en", {
   windows: "Done. To send a file, drop it on the AllDrop icon on your desktop. Or right-click the file and choose “Send with AllDrop”; on Windows 11 it is under “Show more options”.",
   darwin: "Done. To send a file, right-click it and choose “Send with AllDrop”. It may be under “Quick Actions” or “Services”.",
 }[system] || "Done. To send a file, right-click it and choose “Send with AllDrop”. It may be under “Scripts”.");
-$("unshortcut").onclick = () => setShortcuts("remove", "The shortcuts are removed.");
+$("unshortcut").onclick = () => setUp("shortcuts", "remove", "The shortcuts are removed.");
 
 // Each right click opens a new window. An older one that is not in use ends
 // itself, so that this computer does not appear twice.
@@ -508,7 +539,13 @@ async function look() {
       system = state.system;
       $("shortcut").hidden = state.shortcuts !== "off";
       $("unshortcut").hidden = state.shortcuts !== "on";
-      if (!offering && waiting.map(f => f.id).join() !== state.files.map(f => f.id).join()) { waiting = state.files; showWaiting(); }
+      if (!offering && waiting.map(f => f.id).join() !== state.files.map(f => f.id).join()) { waiting = state.files; sendTo = state.to; showWaiting(); }
+      const receiver = sendTo && online.find(d => d.name === sendTo);
+      if (receiver && waiting.length) offerWaiting(receiver);
+      showIcons(state.icons);
+      $("autostart").hidden = !state.shortcuts;
+      $("autostart").setAttribute("aria-pressed", state.autostart);
+      $("autostart").lastChild.textContent = t(state.autostart ? "Starts with the computer" : "Start with the computer");
       if (state.skipped && !told) status(t("Some items cannot be sent. Zip folders first."));
       told = state.skipped;
       $("open").hidden = state.phones !== "plain";
@@ -536,6 +573,7 @@ async function begin() {
   join();
   if (!key) return;
   $("quit").hidden = false;
+  tellName();
   showComputers(true);
   $("manual").append(connectForm("", t("Enter the address and code shown on the other computer:"), ""));
   look();
@@ -585,7 +623,7 @@ function connect() {
   on("gone", id => { received.get(id)?.gone(); sent.get(id)?.gone(); });
 }
 
-let others = 0, only = null;
+let others = 0, only = null, online = [];
 function shownName(name) { return name.replace(/ \(guest( \d+)?\)$/, (_, n) => " (" + t("guest") + (n || "") + ")"); }
 function icon(name) {
   const box = el("span", "", "icon"), ns = "http://www.w3.org/2000/svg";
@@ -603,6 +641,7 @@ function showDevices(list) {
   // The first steps are in the way once a device is connected.
   if (!others !== !list.length) showComputers(!list.length);
   others = list.length;
+  online = list;
   showWaiting();
   only = others === 1 ? list[0] : null;
   $("devices").replaceChildren(...list.map(d => {

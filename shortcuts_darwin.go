@@ -103,3 +103,41 @@ func removeShortcuts() error {
 
 // refreshServices makes the Finder's menu change now, not at the next login.
 func refreshServices() { exec.Command("/System/Library/CoreServices/pbs", "-update").Run() }
+
+// Only Windows gives a desktop icon the files that are dropped on it.
+func personIconPath(string) string        { return "" }
+func makePersonIcon(string, string) error { return errors.New("not possible on this system") }
+
+func agent() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, "Library", "LaunchAgents", "io.github.abtektas.alldrop.plist")
+}
+
+func hasAutostart() bool { return exists(agent()) }
+
+// addAutostart takes effect at the next login; this AllDrop runs until then.
+func addAutostart() error {
+	if err := os.MkdirAll(filepath.Dir(agent()), 0o755); err != nil {
+		return err
+	}
+	program := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(filepath.Join(installed(), "Contents", "MacOS", "alldrop"))
+	return os.WriteFile(agent(), []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>io.github.abtektas.alldrop</string>
+	<key>ProgramArguments</key><array><string>`+program+`</string><string>-background</string></array>
+	<key>EnvironmentVariables</key><dict><key>`+inApp+`</key><string>1</string></dict>
+	<key>RunAtLoad</key><true/>
+	<key>ProcessType</key><string>Interactive</string>
+</dict>
+</plist>
+`), 0o644)
+}
+
+func removeAutostart() error {
+	if err := os.Remove(agent()); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}

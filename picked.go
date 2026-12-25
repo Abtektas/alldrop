@@ -32,7 +32,7 @@ type pickedFile struct {
 }
 
 // pick makes files ready to send. It reports whether they need a new page.
-func (n *node) pick(paths []string) (fresh bool) {
+func (n *node) pick(paths []string, to string) (fresh bool) {
 	var files []pickedFile
 	skipped := false
 	for _, p := range paths {
@@ -56,7 +56,7 @@ func (n *node) pick(paths []string) (fresh bool) {
 	if fresh = time.Since(n.pickedAt) > pickedTogether; fresh {
 		n.waiting, n.skipped = nil, false
 	}
-	n.pickedAt = time.Now()
+	n.pickedAt, n.sendTo = time.Now(), to
 	n.skipped = n.skipped || skipped
 	for _, f := range files {
 		if len(n.waiting) == maxFiles {
@@ -72,20 +72,21 @@ func (n *node) pick(paths []string) (fresh bool) {
 type pickRequest struct {
 	Time  string   `json:"time"`
 	Paths []string `json:"paths"`
+	To    string   `json:"to"`
 	Proof string   `json:"proof"`
 }
 
 // provePick needs the secret, which only this user's programs can read. The
 // owner's key is not enough to choose files: a page has it.
 func (s *store) provePick(run string, req pickRequest) string {
-	paths, _ := json.Marshal(req.Paths)
+	paths, _ := json.Marshal([]any{req.To, req.Paths})
 	return prove([]byte(s.Secret), "pick", [32]byte{}, run+" "+req.Time+" "+string(paths))
 }
 
 // handOver gives files to the AllDrop that is running already. It reports
 // whether they need a new page.
-func handOver(port int, keys *store, run string, paths []string) (fresh bool, err error) {
-	req := pickRequest{Time: strconv.FormatInt(time.Now().UnixNano(), 16), Paths: paths}
+func handOver(port int, keys *store, run string, paths []string, to string) (fresh bool, err error) {
+	req := pickRequest{Time: strconv.FormatInt(time.Now().UnixNano(), 16), Paths: paths, To: to}
 	req.Proof = keys.provePick(run, req)
 	body, _ := json.Marshal(req)
 	c := http.Client{Timeout: 5 * time.Minute} // macOS may ask the person for permission
@@ -112,7 +113,7 @@ func (n *node) servePick(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	if !n.pick(req.Paths) {
+	if !n.pick(req.Paths, req.To) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -120,7 +121,7 @@ func (n *node) servePick(w http.ResponseWriter, r *http.Request) {
 // serveTaken removes files from the page: they were offered, or not wanted.
 func (n *node) serveTaken(w http.ResponseWriter) {
 	n.mu.Lock()
-	n.waiting, n.skipped = nil, false
+	n.waiting, n.skipped, n.sendTo = nil, false, ""
 	n.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }

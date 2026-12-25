@@ -17,6 +17,9 @@ type store struct {
 	// owner has chosen, which is encrypted too.
 	Phones string `json:"phones,omitempty"`
 
+	Name  string       `json:"name,omitempty"`  // that the owner chose for this computer
+	Icons []personIcon `json:"icons,omitempty"` // made on the desktop
+
 	path string
 	mu   sync.Mutex
 }
@@ -82,6 +85,34 @@ func (s *store) trust(keys []string) {
 	if changed {
 		s.save()
 	}
+}
+
+func (s *store) setName(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Name != name {
+		s.Name = name
+		s.save()
+	}
+}
+
+func (s *store) name(other string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Name != "" {
+		return s.Name
+	}
+	return other
+}
+
+func (s *store) iconNames() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	names := []string{}
+	for _, i := range s.Icons {
+		names = append(names, i.To)
+	}
+	return names
 }
 
 func (s *store) setPhones(how string) {
