@@ -19,6 +19,9 @@ import (
 func signer(t *testing.T) (public string, sign func(body, context string) string) {
 	key := filepath.Join(t.TempDir(), "key")
 	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key).CombinedOutput(); err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("no ssh-keygen: ", err, string(out))
+		}
 		t.Skip("no ssh-keygen: ", err, string(out))
 	}
 	pub, err := os.ReadFile(key + ".pub")
