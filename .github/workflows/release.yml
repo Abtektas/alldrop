@@ -161,6 +161,13 @@ jobs:
           cache: false
       - run: ./build.sh "$GITHUB_REF_NAME"
       - run: cd dist && rm -r app && shasum -a 256 -- * > SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --draft # sign.sh makes it public
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --notes "$NOTES" --generate-notes --draft # sign.sh makes it public
         env:
           GH_TOKEN: ${{ github.token }}
+          NOTES: |
+            **Which file?**
+
+            - Windows: `alldrop-windows-x64.exe`
+            - Mac: `AllDrop-mac.zip`
+
+            The other files are for the terminal, or for Windows computers with an ARM processor. The [README](https://github.com/Abtektas/alldrop#download) shows how to open AllDrop the first time.
