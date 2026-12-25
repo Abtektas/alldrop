@@ -623,7 +623,7 @@ function connect() {
     if (opened) setTimeout(connect, 300);
     else {
       // The host restarted or forgot this page, so its old transfers are over.
-      for (const m of [sent, received]) for (const t of [...m.values()]) t.gone();
+      for (const m of [sent, received]) for (const t of [...m.values()]) t.gone("lost");
       setTimeout(join, 300);
     }
   };
@@ -749,7 +749,7 @@ async function offer(to, files) {
     if (all) [text, look] = [t("All files sent."), "done"];
     else if (over && why === "cancelled") [text, look] = [t("You cancelled.") + " " + missing(), "soft"];
     else if (over) text = t(why === "declined" ? (begun ? "{0} stopped the transfer." : "{0} declined.")
-      : why === "left" ? "{0} is no longer connected." : "The connection was lost.", name) + " " + missing();
+      : why === "left" ? "{0} is no longer connected." : why === "lost" ? "The connection was lost." : "Transfer ended.", name) + " " + missing();
     else if (sending && stuck) text = t("Nothing is moving. Check that both devices are on and connected.");
     else if (!sending && away) text = t("{0} is not connected now. Check that AllDrop is open there.", name);
     else if (!sending && failed.size) text = missing() + " " + t("To get it again, press “Try again” on {0}.", name);
@@ -880,7 +880,7 @@ function showOffer(d) {
       problem.remove();
       if (done.size === d.files.length) return remove();
       save.remove();
-      const text = { cancelled: "{0} cancelled.", left: "{0} is no longer connected." }[why] || "Transfer ended.";
+      const text = { cancelled: "{0} cancelled.", left: "{0} is no longer connected.", lost: "The connection was lost." }[why] || "Transfer ended.";
       ui.c.insertBefore(el("p", t(text, shownName(d.from)), "soft"), ui.actions);
       close.textContent = t("Close");
       close.onclick = remove;
