@@ -151,13 +151,20 @@ func setValue(key, name, value string) error {
 // comObject is an object of Windows; its first field lists its functions.
 type comObject struct{ functions *[32]uintptr }
 
+// The next line keeps what the arguments point to in its place.
+//
+//go:uintptrescapes
 func (o *comObject) call(function int, args ...uintptr) error {
 	r, _, _ := syscall.SyscallN(o.functions[function], append([]uintptr{uintptr(unsafe.Pointer(o))}, args...)...)
 	if int32(r) < 0 {
-		return fmt.Errorf("Windows error %#x", uint32(r))
+		return hresult(r)
 	}
 	return nil
 }
+
+type hresult uint32
+
+func (h hresult) Error() string { return fmt.Sprintf("Windows error %#x", uint32(h)) }
 
 // createLink makes an icon that starts a program.
 func createLink(link, program, arguments string) error {
