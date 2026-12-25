@@ -7,7 +7,7 @@ One small program per computer. No installation needed, no account, no cloud, an
 ## Use it
 
 1. Double-click AllDrop on each computer. Its page opens, and the computers find each other.
-2. The first time, each page shows its own code. Type the code of one computer on the other; one direction is enough. After that they connect by themselves.
+2. The first time, each page shows its own code. Type the code of one computer on the other; one direction is enough. After that they connect by themselves, and stay on the page as *Offline* while AllDrop is closed there.
 3. Click a computer and choose files, or drop them on it. Then choose *Save* on the other side.
 
 **Received files** always go to the folder *AllDrop* in your documents. Under *Settings* you can take the desktop instead, or any other folder. AllDrop never replaces a file that is there already; the new one gets a number. If it cannot use the folder, for example because a disk is not connected, the browser saves the files among its downloads, and the page says so. Phones and guests always use their browser's downloads.
@@ -96,7 +96,7 @@ Files after the options are shown on the page, ready to send: `alldrop photo.jpg
 
 **What AllDrop does not protect against:**
 
-- A trusted computer that turns bad. One of your computers connects the others, and files between two others stream through its memory. Adding a computer also lets it reach the ones you added before. So add only computers that you own.
+- A trusted computer that turns bad. One of your computers connects the others, and files between two others stream through its memory. Adding a computer also lets it and the ones you added before reach each other. So add only computers that you own.
 - Harmful files. AllDrop does not scan them.
 - Someone on your network who wants to disturb. They can see that AllDrop runs and what your computer is called, and they could slow it down or block it.
 - With the *easy* choice for phones, anyone on the network can read or change what phones and guests send and receive, and can join as a guest. Your computers stay encrypted among themselves. AllDrop remembers this choice on every network, so change it before you use AllDrop somewhere public. Switching to *encrypted* removes all phones and guests and makes a new guest code.
