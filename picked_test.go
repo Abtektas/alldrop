@@ -33,7 +33,8 @@ func TestPickedFiles(t *testing.T) {
 	if err := b.join(addrA, a.pairing.codes()[0]); err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "secret folder") // a name that no random ID contains
+	os.Mkdir(dir, 0o700)
 	want := make([]byte, 3<<20)
 	rand.Read(want)
 	path := filepath.Join(dir, "ç photo.jpg")
