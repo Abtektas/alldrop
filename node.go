@@ -900,6 +900,12 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	if r.URL.Path == "/local/forget" && r.Method == "POST" {
+		id, _ := io.ReadAll(r.Body)
+		n.store.forget(string(id))
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if r.URL.Path == "/local/phones" && r.Method == "POST" {
 		body, _ := io.ReadAll(r.Body)
 		how := string(body)

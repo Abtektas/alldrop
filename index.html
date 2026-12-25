@@ -338,6 +338,7 @@ const turkish = {
   "Choose one or more files. Folders cannot be sent; zip them first.": "Bir ya da daha fazla dosya seçin. Klasör gönderilemez, önce zip yapın.",
   "Offline": "Kapalı",
   "{0} is offline. Open AllDrop there, and it connects by itself.": "{0} şu an kapalı. Orada AllDrop'u açın, kendiliğinden bağlanır.",
+  "Remove from the list": "Listeden sil",
   "Could not reach {0}. Check that its AllDrop page is open.": "{0} cihazına ulaşılamadı. Orada AllDrop sayfasının açık olduğuna bakın.",
   "To {0}": "Alıcı: {0}",
   "Waiting for {0} to accept. Keep this page open.": "{0} kabul etsin diye bekleniyor. Bu sayfayı açık tutun.",
@@ -925,7 +926,18 @@ function showDevices(list) {
       b.classList.add("away");
       b.append(el("span", t("Offline"), "soft"));
       b.ondragover = b.ondragleave = b.ondrop = null;
-      b.onclick = () => status(t("{0} is offline. Open AllDrop there, and it connects by itself.", d.name));
+      b.onclick = () => {
+        status(t("{0} is offline. Open AllDrop there, and it connects by itself.", d.name));
+        const remove = el("button", t("Remove from the list"));
+        remove.type = "button";
+        remove.onclick = async () => {
+          try { if (!(await local("forget", d.id)).ok) return; } catch { return; }
+          status("");
+          people = people.filter(p => p.id !== d.id);
+          showDevices(online);
+        };
+        $("status").append(" ", remove);
+      };
     }
     return b;
   }));
