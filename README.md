@@ -109,9 +109,9 @@ Found a security problem? Please report it privately with *Report a vulnerabilit
 
 ## Project status
 
-As of 25 December 2026, v0.10.1. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0, sending with a right click, new in v0.8.0, waiting in the background and icons per person, new in v0.9.0, and updating with one click, new in v0.10.0, have only been tried on simulated computers.
+As of 25 December 2026, v0.11.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0, sending with a right click, new in v0.8.0, waiting in the background and icons per person, new in v0.9.0, updating with one click, new in v0.10.0, and everything new in v0.11.0 have only been tried on simulated computers.
 
-**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. After v0.10.1: more colors, an animal and a color for each person, one question at a time when several transfers arrive, a history, a fixed folder for received files, and notifications of the system. New in v0.10.1: the sender sees clearly when a transfer is declined or fails. New in v0.10.0: updating with one click. New in v0.9.0: starting with the computer and waiting in the background, and on Windows a desktop icon per person. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
+**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.11.0: more colors, an animal and a color for each person, one question at a time when several transfers arrive, a history, a fixed folder for received files, notifications of the system, and added computers that stay on the page as *Offline* and reconnect without a code. New in v0.10.1: the sender sees clearly when a transfer is declined or fails. New in v0.10.0: updating with one click. New in v0.9.0: starting with the computer and waiting in the background, and on Windows a desktop icon per person. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
 
 **Tested**
 
@@ -127,10 +127,11 @@ As of 25 December 2026, v0.10.1. AllDrop works in every test so far, but it is y
 | Sending files between a real Windows computer and a real Mac | v0.6.0, by the owner on 24 December 2026. The direction and the file sizes were not recorded |
 | Memory and processor use while waiting in the background, v0.9.0 | Two computers simulated on Linux, 5 minutes: at most 15 MB and less than 0.05% of a processor. About 4 hours of searching for computers, sped up to 72 seconds: 16 to 17 MB, without growth. 40 transfers of 50 MB: at most 17 MB |
 | Updating with one click, new in v0.10.0 | On Linux in Chromium, from the button to the new page. On GitHub's Windows and macOS computers for every change: a running AllDrop replaces itself, and refuses files that are changed, signed by someone else or older |
+| The save folder, the history and added computers that stay, new in v0.11.0 | Two computers simulated on Linux, in Chromium: two files saved with the same content, a closed computer shown as *Offline*, and reconnecting without a code after either one restarts |
 
 **Not tested yet**
 
-- [ ] The folder for received files and the notifications, new after v0.10.1, on real computers, above all folders that OneDrive or iCloud has moved
+- [ ] The folder for received files and the notifications, new in v0.11.0, on real computers, above all folders that OneDrive or iCloud has moved
 - [ ] The warnings of v0.10.1 about failed transfers, on real computers. They were tried in Chromium on Linux
 - [ ] Updating with one click, new in v0.10.0, on real computers. It was tried in Chromium on Linux, on GitHub's Windows and macOS computers, and on Linux with the published v0.10.0
 - [ ] Starting with the computer and icons per person, new in v0.9.0, on real computers. They were tried with two simulated computers on Linux, and on GitHub's computers
@@ -141,12 +142,13 @@ As of 25 December 2026, v0.10.1. AllDrop works in every test so far, but it is y
 - [ ] A real iPhone, iPad or Android device, and any browser other than Chromium
 - [ ] Very large files, slow or unstable Wi-Fi, and a computer that goes to sleep during a transfer
 
-**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 were reviewed too, in a small review of only the changed code. It found two minor holes, fixed in v0.7.0: a one-time link that other users of a Mac could see if the browser did not open, and a guest code that stayed valid after phones were switched from *easy* to *encrypted*. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. The changes from v0.7.0 to v0.10.0, among them the updates, had a small review too. It found that a changed draft on GitHub could have been signed; since then, the signed files are built on the maker's own computer. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
+**Security reviews:** v0.2.0 to v0.5.0 were each reviewed with AI tools, and every hole that was found is fixed. The last three, which let someone on the network disturb AllDrop, were fixed in v0.5.1. The changes in v0.6.0 were reviewed too, in a small review of only the changed code. It found two minor holes, fixed in v0.7.0: a one-time link that other users of a Mac could see if the browser did not open, and a guest code that stayed valid after phones were switched from *easy* to *encrypted*. The largest scan, of v0.4.0, was incomplete: 20 of its 26 parts gave no result. A lighter review of all the code followed. The changes from v0.7.0 to v0.10.0, among them the updates, had a small review too. It found that a changed draft on GitHub could have been signed; since then, the signed files are built on the maker's own computer. For v0.11.0, the code that saves received files and the code that keeps added computers were read for file names that leave the folder and for access from other devices, with AI tools. No hole was found. There has been no independent audit by people, also not of AllDrop's own implementation of CPace, which only passes the test vectors of its draft.
 
 **Known limits**
 
 - An interrupted file starts again from the beginning.
 - Folders cannot be sent; zip them first.
+- An added computer cannot be removed from the page one by one; see *To make a computer forget the others* above.
 - The AllDrop page must stay open while files are sent. To receive, AllDrop must be open or wait in the background.
 - Computers find each other over IPv4 only.
 - The programs are not signed, so Windows and macOS may warn.
@@ -163,7 +165,7 @@ A proposed order, not a promise; there are no dates.
 **Next: prove that it works on real devices**
 
 - [x] Send files between a real Windows computer and a real Mac
-- [ ] Try the redesigned page of v0.7.0, the right click of v0.8.0 and the background mode of v0.9.0 on real computers
+- [ ] Try the redesigned page of v0.7.0, the right click of v0.8.0, the background mode of v0.9.0, and the save folder and notifications of v0.11.0 on real computers
 - [ ] Send files to and from a real Linux computer
 - [ ] Find out whether the page opens on the Windows computer where v0.5.1 showed only a terminal
 - [ ] Try a real iPhone and a real Android phone, with both the *easy* and the *encrypted* choice
@@ -177,6 +179,9 @@ A proposed order, not a promise; there are no dates.
 - [x] A desktop icon on Windows for each person, which sends a dropped file straight to them, in v0.9.0
 - [x] Start with the computer, and open the page when a file arrives, in v0.9.0
 - [x] Update AllDrop with one click on its page, in v0.10.0
+- [x] Save received files in a folder of your choice, with notifications and a history, in v0.11.0
+- [x] Keep added computers on the page while they are closed, in v0.11.0
+- [ ] Remove one added computer from the page
 - [ ] Send folders without zipping them first
 - [ ] Test very large files, unstable Wi-Fi and sleeping computers
 
