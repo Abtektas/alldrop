@@ -78,3 +78,28 @@ func ownerEvents(t *testing.T, n *node, addr, name string) *client {
 	c.events = bufio.NewScanner(r.Body)
 	return c
 }
+
+// Who types the address gets the page from the program, never the key.
+func TestOpenPage(t *testing.T) {
+	n := testNode(t, "A")
+	addr, _ := start(t, n)
+	ask := func(headers ...string) (int, string) { return request(t, "POST", "http://"+addr+"/local/page", "", headers...) }
+	if c, _ := ask(); c != 403 {
+		t.Error("opened a page although AllDrop must not: ", c)
+	}
+	opened := make(chan bool, 9)
+	n.openPage = func() { opened <- true }
+	if c, _ := ask("Origin", "http://example.com"); c != 403 {
+		t.Error("another website opened a page: ", c)
+	}
+	for range 3 {
+		if c, body := ask(); c != 204 || body != "" {
+			t.Error("wrong answer: ", c, body)
+		}
+	}
+	<-opened
+	time.Sleep(50 * time.Millisecond)
+	if len(opened) != 0 {
+		t.Error("a double click opened more than one page")
+	}
+}

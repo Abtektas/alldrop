@@ -44,6 +44,7 @@ const (
 	pledgeTime = 10 * time.Second
 	refuseTime = 30 * time.Second
 	ticketTime = 10 * time.Minute
+	pageAgain  = 5 * time.Second // before the address opens another page
 	closedTime = 2 * time.Minute // without a page, before the program ends
 	maxKeys    = 32
 	sweepEvery = 4 // searches; about 15 seconds
@@ -62,6 +63,8 @@ type node struct {
 	plain     atomic.Bool // serve other devices' browsers without encryption
 	cert      tls.Certificate
 	store     *store
+	openPage  func()            // shows the owner's page; nil if AllDrop must not open a browser
+	pageAsked time.Time         // guarded by mu
 	announced func(host string) // called on a change of role; "" means this node
 	pairing   *pairing
 	tickets   map[string]time.Time // used ones, guarded by mu
@@ -805,6 +808,27 @@ func (n *node) redeem(ticket string) bool {
 	return !used
 }
 
+// serveOpenPage is for an owner who typed the address: the program opens their
+// page like at its start. The answer holds neither key nor ticket, because
+// other users and programs on this computer can ask too. All they get is a
+// window on the owner's screen, and only now and then.
+func (n *node) serveOpenPage(w http.ResponseWriter, r *http.Request) {
+	if n.openPage == nil || !fromSameUser(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	n.mu.Lock()
+	soon := time.Since(n.pageAsked) < pageAgain
+	if !soon {
+		n.pageAsked = time.Now()
+	}
+	n.mu.Unlock()
+	if !soon { // a double click opens one page
+		go n.openPage()
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // serveLocal tells the owner's page about other computers and connects to them.
 func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -826,6 +850,10 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(instance{n.id, n.store.proveInstance(n.port, n.id, nonce), version})
+		return
+	}
+	if r.URL.Path == "/local/page" && r.Method == "POST" {
+		n.serveOpenPage(w, r)
 		return
 	}
 	if r.URL.Path == "/local/pick" && r.Method == "POST" {
