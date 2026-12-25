@@ -153,6 +153,11 @@ footer button:hover { color: var(--text); text-decoration: underline }
     <p class="soft" data-t>AllDrop replaces itself and opens again. Your settings and computers stay.</p>
     <div class="actions"><button type="button" id="install" class="main" data-t>Update now</button></div>
   </section>
+  <section id="here" class="card connect" hidden>
+    <h2 data-t>Is this your computer?</h2>
+    <p class="soft" data-t>AllDrop opens your page in a new window. No code is needed.</p>
+    <div class="actions"><button type="button" id="home" class="main" data-t>Open AllDrop</button></div>
+  </section>
   <form id="join" class="card connect" hidden>
     <h2 data-t>Type the code</h2>
     <p class="soft" data-t>It is on the screen of the computer that runs AllDrop, under “Phone or guest”.</p>
@@ -264,6 +269,11 @@ let source, target, token, code = "", key = "", closed = false;
 // The page is in English, or in Turkish if the browser or the person asks.
 const turkish = {
   "Type the code": "Kodu yazın",
+  "Is this your computer?": "Bu bilgisayar sizin mi?",
+  "AllDrop opens your page in a new window. No code is needed.": "AllDrop sayfanızı yeni bir pencerede açar. Kod gerekmez.",
+  "Open AllDrop": "AllDrop'u aç",
+  "AllDrop opens in a new window. You can close this one.": "AllDrop yeni bir pencerede açılıyor. Bunu kapatabilirsiniz.",
+  "This did not work. Open AllDrop itself on this computer.": "Olmadı. Bu bilgisayarda AllDrop uygulamasını açın.",
   "It is on the screen of the computer that runs AllDrop, under “Phone or guest”.": "Kod, AllDrop'un açık olduğu bilgisayarın ekranında, “Telefon ya da misafir” altında.",
   "Click a device to choose files, or drop files on it.": "Dosya seçmek için cihaza tıklayın ya da dosyaları üstüne bırakın.",
   "Tap a device to choose files.": "Dosya seçmek için cihaza dokunun.",
@@ -485,8 +495,15 @@ function tellName() { if (key) local("name", $("name").value).catch(() => {}); }
 function showRoom(joined) {
   $("room").hidden = !joined;
   $("join").hidden = joined;
+  // Someone typed the address on the computer that runs AllDrop.
+  $("here").hidden = joined || !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
   if (!joined) $("code").focus();
 }
+$("home").onclick = async () => {
+  let r;
+  try { r = await local("page"); } catch {}
+  status(t(r?.ok ? "AllDrop opens in a new window. You can close this one." : "This did not work. Open AllDrop itself on this computer."), r?.ok);
+};
 $("join").onsubmit = e => { e.preventDefault(); code = $("code").value; join(); };
 async function join() {
   if (closed) return;

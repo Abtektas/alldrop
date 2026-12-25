@@ -128,6 +128,9 @@ func main() {
 
 	n := newNode(name, *port, *plain || keys.phones() == "plain", cert, keys)
 	n.announced = n.describe
+	if !*noOpen {
+		n.openPage = func() { open(n.id) }
+	}
 	if len(files) > 0 {
 		n.pick(files, *to)
 	}
