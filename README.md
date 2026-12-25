@@ -103,9 +103,9 @@ Found a security problem? Please report it privately with *Report a vulnerabilit
 
 ## Project status
 
-As of 25 December 2026, v0.10.0. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0, sending with a right click, new in v0.8.0, waiting in the background and icons per person, new in v0.9.0, and updating with one click, new in v0.10.0, have only been tried on simulated computers.
+As of 25 December 2026, v0.10.1. AllDrop works in every test so far, but it is young: **files have been sent between two real computers, a Windows computer and a Mac, only once so far, with v0.6.0.** The redesigned page of v0.7.0, sending with a right click, new in v0.8.0, waiting in the background and icons per person, new in v0.9.0, and updating with one click, new in v0.10.0, have only been tried on simulated computers.
 
-**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.10.0: updating with one click. New in v0.9.0: starting with the computer and waiting in the background, and on Windows a desktop icon per person. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
+**Done:** finding computers, adding one with a code, reconnecting without a code, another computer taking over when the host stops, sending in every direction, phones and guests through the browser, encryption. New in v0.10.1: the sender sees clearly when a transfer is declined or fails. New in v0.10.0: updating with one click. New in v0.9.0: starting with the computer and waiting in the background, and on Windows a desktop icon per person. New in v0.8.0: sending with a right click, or by dropping files on an icon on Windows. New in v0.7.0: a redesigned page that shows one step at a time. New in v0.6.0: a simpler page in English and Turkish, starting without a terminal on Windows and macOS, and the choice between *easy* and *encrypted* for phones.
 
 **Tested**
 
@@ -124,7 +124,8 @@ As of 25 December 2026, v0.10.0. AllDrop works in every test so far, but it is y
 
 **Not tested yet**
 
-- [ ] Updating with one click, new in v0.10.0, on real computers. It was tried in Chromium on Linux, and on GitHub's Windows and macOS computers
+- [ ] The warnings of v0.10.1 about failed transfers, on real computers. They were tried in Chromium on Linux
+- [ ] Updating with one click, new in v0.10.0, on real computers. It was tried in Chromium on Linux, on GitHub's Windows and macOS computers, and on Linux with the published v0.10.0
 - [ ] Starting with the computer and icons per person, new in v0.9.0, on real computers. They were tried with two simulated computers on Linux, and on GitHub's computers
 - [ ] Sending with a right click on real computers, and in the file managers of GNOME and KDE
 - [ ] The redesigned page of v0.7.0 on real computers
