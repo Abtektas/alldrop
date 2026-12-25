@@ -40,6 +40,8 @@ func main() {
 	}
 	flag.Parse()
 	windowed := prepare()
+	updated := os.Getenv(justUpdated) != ""
+	os.Unsetenv(justUpdated) // not for the browser and others that this run starts
 	if *showVersion {
 		fmt.Println("alldrop", version)
 		return
@@ -61,6 +63,9 @@ func main() {
 		}
 		return
 	}
+	if windowed && !updated {
+		preferNewerCopy()
+	}
 	var files []string
 	for _, f := range flag.Args() {
 		if path, err := filepath.Abs(f); err == nil {
@@ -73,6 +78,9 @@ func main() {
 	keys := openStore(configPath("keys.json"))
 	open := func(run string) {
 		link := fmt.Sprintf("http://127.0.0.1:%d/#ticket=%s&name=%s", *port, keys.ticket(run), url.QueryEscape(name))
+		if updated {
+			link += "&updated=" + version
+		}
 		if *noOpen {
 			fmt.Printf("\nThis computer's page (the link works once, for %d minutes):\n  %s\n", ticketTime/time.Minute, link)
 			return
@@ -81,9 +89,20 @@ func main() {
 			notify("The browser did not open. Open this page yourself; the link works once:\n" + link)
 		}
 	}
-	ln, err := net.Listen("tcp", ":"+strconv.Itoa(*port))
+	listen := func() (net.Listener, error) { return net.Listen("tcp", ":"+strconv.Itoa(*port)) }
+	ln, err := listen()
+	replaces := updated
+	if err != nil && !updated {
+		if i := runsHere(*port, keys); i.Run != "" && i.isOlder() {
+			replaces = i.retire(*port, keys) == nil
+		}
+	}
+	for end := time.Now().Add(15 * time.Second); err != nil && replaces && time.Now().Before(end); { // the old version needs a moment to end
+		time.Sleep(200 * time.Millisecond)
+		ln, err = listen()
+	}
 	if err != nil {
-		if run := runsHere(*port, keys); run != "" {
+		if run := runsHere(*port, keys).Run; run != "" {
 			fmt.Println("AllDrop is already running on this computer.")
 			if *background {
 				return
@@ -113,7 +132,10 @@ func main() {
 		n.pick(files, *to)
 	}
 	n.stay.Store(*background || hasAutostart())
-	go updateCopy()
+	go func() {
+		removeOldVersion()
+		updateCopy()
+	}()
 	// Discovery is a convenience: without it, computers connect by address.
 	if err := n.answerSearches(); err != nil {
 		fmt.Fprintln(os.Stderr, "Warning: automatic discovery is off:", err)
@@ -169,22 +191,22 @@ func (n *node) describe(host string) {
 	fmt.Println(" ", fingerprint(n.cert))
 }
 
-// runsHere returns the ID of this user's AllDrop that has the port, or "". Any
+// runsHere finds this user's AllDrop that has the port, if there is one. Any
 // program can say that it is AllDrop, so it must prove that it knows our secret.
-func runsHere(port int, keys *store) string {
+func runsHere(port int, keys *store) instance {
 	c := http.Client{Timeout: 2 * time.Second}
 	nonce := newID()
 	r, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/local/instance?nonce=%s", port, nonce))
 	if err != nil {
-		return ""
+		return instance{}
 	}
 	defer r.Body.Close()
 	var i instance
 	if json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&i) != nil ||
 		!sameProof(i.Proof, keys.proveInstance(port, i.Run, nonce)) {
-		return ""
+		return instance{}
 	}
-	return i.Run
+	return i
 }
 
 func fail(err error) {

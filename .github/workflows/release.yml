@@ -63,6 +63,33 @@ jobs:
           ~/Applications/AllDrop.app/Contents/MacOS/alldrop -shortcuts remove -autostart off
           test ! -e $agent
           test ! -e ~/Library/Services/"Send with AllDrop.workflow"
+      # The Mac app must replace itself, also from a folder with a space.
+      - if: runner.os == 'macOS'
+        run: |
+          try=/tmp/update && rm -rf $try && mkdir -p "$try/my apps" $try/latest/download $try/download/v0.0.2
+          ssh-keygen -q -t ed25519 -N "" -f $try/key
+          export EXTRA_LDFLAGS="-X main.releases=http://127.0.0.1:8099 -X main.updateKey=$(cut -d ' ' -f 2 $try/key.pub)"
+          ./build.sh v0.0.1 && ditto -x -k dist/AllDrop-mac.zip "$try/my apps"
+          ./build.sh v0.0.2 && cp dist/AllDrop-mac.zip $try/download/v0.0.2/
+          { echo v0.0.2; (cd dist && shasum -a 256 AllDrop-mac.zip); } > $try/update.txt
+          ssh-keygen -q -Y sign -f $try/key -n alldrop-update $try/update.txt
+          cat $try/update.txt $try/update.txt.sig > $try/latest/download/update.txt
+          python3 -m http.server 8099 --bind 127.0.0.1 --directory $try > /dev/null 2>&1 &
+          app="$try/my apps/AllDrop.app/Contents/MacOS/alldrop"
+          ALLDROP_IN_APP=1 "$app" -no-open > $try/log 2>&1 &
+          sleep 8
+          up() { curl -fsS -m 5 "http://127.0.0.1:3737/local/instance?nonce=0123456789abcdef0123456789abcdef"; }
+          up | grep v0.0.1
+          ticket=$(grep -o 'ticket=[^&]*' $try/log | head -1 | cut -d = -f 2)
+          key=$(curl -fsS -d "$ticket" http://127.0.0.1:3737/local/open)
+          curl -sS -H "X-Key: $key" -d install http://127.0.0.1:3737/local/update | tee $try/answer | tail -3
+          grep -qx ok $try/answer
+          sleep 8
+          up | grep v0.0.2
+          "$app" -version | grep v0.0.2
+          codesign --verify --strict "$try/my apps/AllDrop.app"
+          test "$(ls -A "$try/my apps")" = AllDrop.app
+          pkill -x alldrop
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -134,6 +161,6 @@ jobs:
           cache: false
       - run: ./build.sh "$GITHUB_REF_NAME"
       - run: cd dist && rm -r app && shasum -a 256 -- * > SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --draft # sign.sh makes it public
         env:
           GH_TOKEN: ${{ github.token }}

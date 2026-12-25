@@ -94,7 +94,7 @@ progress { width: 100%; height: 12px; accent-color: var(--accent) }
 summary { cursor: pointer; padding: 8px 0; color: var(--soft) }
 ul { margin: 8px 0; padding-left: 24px }
 .print { font: 13px/1.5 ui-monospace, monospace; overflow-wrap: anywhere }
-footer { display: flex; justify-content: space-between; margin-top: auto; padding-top: 32px }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: auto; padding-top: 32px }
 footer button { padding: 8px 12px; border: 0; background: none; font-size: 16px; font-weight: 400; color: var(--soft) }
 footer button:hover { color: var(--text); text-decoration: underline }
 @media (max-width: 420px) { .device { width: 160px } #pair span { width: 40px } .code { --cell: 40px } .card { padding: 20px 16px } }
@@ -115,6 +115,11 @@ footer button:hover { color: var(--text); text-decoration: underline }
     <input type="text" id="name" maxlength="40" autocomplete="off">
   </header>
   <p id="status" role="status" hidden></p>
+  <section id="update" class="card connect" hidden>
+    <h2 id="fresh"></h2>
+    <p class="soft" data-t>AllDrop replaces itself and opens again. Your settings and computers stay.</p>
+    <div class="actions"><button type="button" id="install" class="main" data-t>Update now</button></div>
+  </section>
   <form id="join" class="card connect" hidden>
     <h2 data-t>Type the code</h2>
     <p class="soft" data-t>It is on the screen of the computer that runs AllDrop, under “Phone or guest”.</p>
@@ -191,6 +196,7 @@ footer button:hover { color: var(--text); text-decoration: underline }
 
   <footer>
     <button type="button" id="language"></button>
+    <button type="button" id="lookup" hidden data-t>Check for updates</button>
     <button type="button" id="unshortcut" hidden data-t>Remove shortcuts</button>
     <button type="button" id="quit" hidden data-t>Close AllDrop</button>
   </footer>
@@ -298,6 +304,16 @@ const turkish = {
   "Click a device to send it there.": "Göndermek için cihaza tıklayın.",
   "Connect a device, then click it to send.": "Önce bir cihaz bağlayın, sonra göndermek için ona tıklayın.",
   "Some items cannot be sent. Zip folders first.": "Bazı öğeler gönderilemiyor. Klasörleri önce zip yapın.",
+  "Check for updates": "Güncellemeleri denetle",
+  "A new version is ready: {0}": "Yeni sürüm hazır: {0}",
+  "AllDrop replaces itself and opens again. Your settings and computers stay.": "AllDrop kendini yenileyip tekrar açılır. Ayarlarınız ve bilgisayarlarınız kalır.",
+  "Update now": "Şimdi güncelle",
+  "Looking for a new version…": "Yeni sürüm aranıyor…",
+  "You have the newest version, {0}.": "En yeni sürümü kullanıyorsunuz: {0}.",
+  "Updating… {0}%": "Güncelleniyor… %{0}",
+  "Files are being sent. Update when they are done.": "Dosya gönderiliyor. Bitince güncelleyin.",
+  "The new version starts now, in a new window. You can close this one.": "Yeni sürüm şimdi yeni bir pencerede açılıyor. Bunu kapatabilirsiniz.",
+  "AllDrop is updated to {0}.": "AllDrop güncellendi: {0}.",
   "AllDrop is open in a newer window. You can close this one.": "AllDrop daha yeni bir pencerede açık. Bunu kapatabilirsiniz.",
 };
 let language = navigator.language;
@@ -350,6 +366,7 @@ given = hash.get("name") || "";
 // Keep these for reloads of this tab, but not in the address bar.
 try { code = sessionStorage.getItem("code") || ""; key = sessionStorage.getItem("key") || ""; } catch {}
 code = hash.get("code") || code;
+const updated = hash.get("updated"); // the version, right after an update
 const ticket = hash.get("ticket"); // from the app: this is the owner's own page
 if (location.hash) history.replaceState(null, "", "/");
 $("name").value = saved || given || guess();
@@ -516,11 +533,61 @@ $("shortcut").onclick = () => setUp("shortcuts", inTurkish ? "tr" : "en", {
 }[system] || "Done. To send a file, right-click it and choose “Send with AllDrop”. It may be under “Scripts”.");
 $("unshortcut").onclick = () => setUp("shortcuts", "remove", "The shortcuts are removed.");
 
+function transferring() { return [...sent.values(), ...received.values()].some(x => x.open()); }
+
+// Updates: AllDrop looks once when its page opens. One click does the rest.
+let current = "", looked = false, updating = false;
+async function newVersion() {
+  const r = await local("update", "check");
+  if (!r.ok) throw new Error(await r.text());
+  const { version } = await r.json();
+  $("fresh").textContent = t("A new version is ready: {0}", version);
+  $("update").hidden = !version;
+  return version;
+}
+async function install() {
+  if (updating) return;
+  if (transferring()) return status(t("Files are being sent. Update when they are done."));
+  updating = $("install").disabled = $("lookup").disabled = true;
+  let result = "";
+  try {
+    const r = await local("update", "install");
+    if (!r.ok) throw new Error(await r.text());
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (let text = "";;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += value;
+      const lines = text.split("\n");
+      text = lines.pop();
+      result = lines.pop() || result;
+      if (result === "ok") return end("The new version starts now, in a new window. You can close this one.");
+      if (/^\d+$/.test(result)) status(t("Updating… {0}%", result), true);
+    }
+    throw new Error(result.replace(/^error /, ""));
+  } catch (e) {
+    if (!closed) status(t("That did not work: {0}", e.message));
+  }
+  updating = $("install").disabled = $("lookup").disabled = false;
+}
+$("install").onclick = install;
+$("lookup").onclick = async () => {
+  $("lookup").disabled = true;
+  status(t("Looking for a new version…"), true);
+  let version;
+  try {
+    version = await newVersion();
+    status(t("You have the newest version, {0}.", current), true);
+  } catch (e) { status(t("That did not work: {0}", e.message)); }
+  $("lookup").disabled = false;
+  if (version) install();
+};
+
 // Each right click opens a new window. An older one that is not in use ends
 // itself, so that this computer does not appear twice.
 const windows = new BroadcastChannel("alldrop");
 windows.onmessage = () => {
-  if (!key || closed || [...sent.values(), ...received.values()].some(x => x.open())) return;
+  if (!key || closed || transferring()) return;
   end("AllDrop is open in a newer window. You can close this one.");
 };
 
@@ -537,6 +604,10 @@ async function look() {
       $("mine").hidden = !state.addr;
       $("print").textContent = state.print;
       system = state.system;
+      current = state.version;
+      $("lookup").hidden = !state.updates;
+      $("lookup").title = current;
+      if (state.updates && !looked) { looked = true; newVersion().catch(() => {}); } // perhaps there is no internet
       $("shortcut").hidden = state.shortcuts !== "off";
       $("unshortcut").hidden = state.shortcuts !== "on";
       if (!offering && waiting.map(f => f.id).join() !== state.files.map(f => f.id).join()) { waiting = state.files; sendTo = state.to; showWaiting(); }
@@ -587,7 +658,7 @@ function end(text) {
   closed = true;
   if (source) source.close();
   try { sessionStorage.clear(); } catch {}
-  $("room").hidden = $("quit").hidden = $("language").hidden = $("unshortcut").hidden = true;
+  $("room").hidden = $("quit").hidden = $("language").hidden = $("unshortcut").hidden = $("lookup").hidden = $("update").hidden = true;
   status(t(text), true);
   window.close(); // browsers allow this only in some windows
 }
@@ -598,7 +669,12 @@ function connect() {
   let opened = false;
   source = new EventSource("/events?token=" + token + "&name=" + encodeURIComponent($("name").value));
   const on = (type, fn) => source.addEventListener(type, e => fn(JSON.parse(e.data)));
-  source.onopen = () => { opened = true; status(""); };
+  source.onopen = () => {
+    opened = true;
+    if (updating) return;
+    status(news, true);
+    news = "";
+  };
   source.onerror = () => {
     showDevices([]);
     status(t("Connection lost. Check that AllDrop is still running. Reconnecting…"));
@@ -623,6 +699,7 @@ function connect() {
   on("gone", id => { received.get(id)?.gone(); sent.get(id)?.gone(); });
 }
 
+let news = updated ? t("AllDrop is updated to {0}.", updated) : "";
 let others = 0, only = null, online = [];
 function shownName(name) { return name.replace(/ \(guest( \d+)?\)$/, (_, n) => " (" + t("guest") + (n || "") + ")"); }
 function icon(name) {

@@ -715,10 +715,10 @@ func TestInstanceMustProveItself(t *testing.T) {
 	}
 	addr, _ := start(t, n)
 	n.port = port(addr)
-	if run := runsHere(n.port, openStore(n.store.path)); run != n.id {
+	if run := runsHere(n.port, openStore(n.store.path)).Run; run != n.id {
 		t.Error("the same user's AllDrop was not recognized: ", run)
 	}
-	if run := runsHere(n.port, testNode(t, "B").store); run != "" {
+	if run := runsHere(n.port, testNode(t, "B").store).Run; run != "" {
 		t.Error("another user's AllDrop was believed")
 	}
 	fake := func(h http.HandlerFunc) int {
@@ -732,14 +732,14 @@ func TestInstanceMustProveItself(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		}),
 		"makes up a proof": fake(func(w http.ResponseWriter, r *http.Request) {
-			json.NewEncoder(w).Encode(instance{newID(), newID() + newID()})
+			json.NewEncoder(w).Encode(instance{newID(), newID() + newID(), version})
 		}),
 		"passes on a real answer": fake(func(w http.ResponseWriter, r *http.Request) {
 			_, body := request(t, "GET", "http://"+addr+r.URL.String(), "")
 			io.WriteString(w, body)
 		}),
 	} {
-		if run := runsHere(p, n.store); run != "" {
+		if run := runsHere(p, n.store).Run; run != "" {
 			t.Errorf("a program that %s was believed", name)
 		}
 	}

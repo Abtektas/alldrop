@@ -2,7 +2,7 @@
 
 Send files between computers on the same network: Linux to Windows, Windows to macOS, macOS to Linux. Like AirDrop, for every system.
 
-One small program per computer. No installation needed, no account, no internet connection, no cloud. Phones and tablets can join too, with only a web browser.
+One small program per computer. No installation needed, no account, no cloud, and no internet connection except to look for updates. Phones and tablets can join too, with only a web browser.
 
 ## Use it
 
@@ -54,6 +54,12 @@ chmod +x alldrop && ./alldrop
 
 Requires Windows 10, macOS 13 or Linux kernel 3.2, or newer.
 
+## Update
+
+When AllDrop's page opens, it asks GitHub whether there is a newer version, and shows *Update now* if there is one. One click downloads it, replaces the old version and opens AllDrop again; settings and known computers stay. *Check for updates* at the bottom of the page does the same at any time. After an update, macOS may ask its question about the local network once more.
+
+Versions up to v0.9.0 have no such button. Download the new version once and open it: it closes the old one and takes its place, also for the shortcuts.
+
 ## Options
 
 | Option | Meaning |
@@ -76,6 +82,7 @@ Files after the options are shown on the page, ready to send: `alldrop photo.jpg
 - **Guests stay guests.** Phones and other people's computers use a separate guest code. It ends when AllDrop stops or when you switch phones to *encrypted*, and never makes a device trusted. Their names always end in *(guest)*, so a guest cannot pass for one of your computers.
 - **Guessing is limited** to 10 wrong codes per minute and device, and 300 per minute in total.
 - **You accept every transfer.** Nothing is saved until you choose *Save*.
+- **Updates are signed.** AllDrop installs only newer versions that carry its maker's signature. The key for it is not on GitHub, so taking over the GitHub account is not enough to send you a false update.
 - **Local networks only.** AllDrop does not answer connections from the internet.
 - **Other websites and other users of the computer are locked out.** Only the page that AllDrop opens can control it, and only until AllDrop stops.
 
@@ -115,6 +122,7 @@ As of 25 December 2026, v0.8.0. AllDrop works in every test so far, but it is yo
 
 **Not tested yet**
 
+- [ ] Updating with one click, new after v0.9.0, on real computers. It was tried in Chromium on Linux, and on GitHub's Windows and macOS computers
 - [ ] Starting with the computer and icons per person, new after v0.8.0, on real computers. They were tried with two simulated computers on Linux, and on GitHub's computers
 - [ ] Sending with a right click on real computers, and in the file managers of GNOME and KDE
 - [ ] The redesigned page of v0.7.0 on real computers
@@ -162,6 +170,7 @@ A proposed order, not a promise; there are no dates.
 
 **Later, or not decided**
 
+- [x] Update with one click; after v0.9.0
 - [ ] Signed programs, so that Windows and macOS warn less. This needs paid developer accounts
 - [ ] An independent security audit, above all of the pairing (CPace)
 - [ ] Finding computers over IPv6
@@ -182,6 +191,8 @@ You need [Go](https://go.dev/dl/) 1.25 or newer. There are no other dependencies
 go build        # for this computer
 ./build.sh      # for every platform, into dist/; the Mac app only on a Mac
 ```
+
+To release a version, push its tag. GitHub builds it as a draft. Then run `./sign.sh v1.2.3` on the computer that has the signing key; it signs the files and publishes the release.
 
 ## License
 

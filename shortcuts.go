@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Shortcuts let people send files without opening AllDrop first: an entry in the
@@ -53,7 +54,7 @@ func install() error {
 	if to == "" {
 		return errors.New("this is not possible here")
 	}
-	if runsFrom(to) {
+	if runsFrom(to) || copyIsNewer() {
 		return nil
 	}
 	return copyProgram(to)
@@ -114,10 +115,15 @@ func removePersonIcons(keys *store) error {
 	return errors.Join(errs...)
 }
 
-// updateCopy lets the shortcuts start this version, if they start another one.
+// updateCopy lets the shortcuts start this version, if they start an older one.
 func updateCopy() {
 	if to := installed(); to != "" && (hasShortcuts() || hasAutostart()) && !runsFrom(to) {
-		copyProgram(to) // without it, the shortcuts still start the old version
+		for range 5 { // without the copy, the shortcuts still start the old version
+			if install() == nil {
+				return
+			}
+			time.Sleep(time.Second) // the old version may be about to end
+		}
 	}
 }
 

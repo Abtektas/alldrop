@@ -1,12 +1,13 @@
 #!/bin/sh
 # Builds every release file into dist/. Usage: ./build.sh [version]
+# Tests can add settings in EXTRA_LDFLAGS.
 set -e
 cd "$(dirname "$0")"
 mkdir -p dist
 build() {
 	flags=
 	if [ "$1" = windows ]; then flags="-H=windowsgui"; fi # no terminal window
-	CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go build -trimpath -ldflags "-s -w -X main.version=${version} $flags" -o "dist/$3" .
+	CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go build -trimpath -ldflags "-s -w -X main.version=${version} $flags $EXTRA_LDFLAGS" -o "dist/$3" .
 	echo "dist/$3"
 }
 version=${1:-dev}
