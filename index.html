@@ -69,6 +69,7 @@ button:disabled { opacity: .55; cursor: default }
 #inbox .actions { justify-content: center }
 #inbox .actions button { flex: 1; min-height: 60px; font-size: 20px }
 .title { display: block; overflow-wrap: anywhere }
+#waiting { margin: 16px 0 24px }
 .files { max-height: 240px; overflow: auto; margin: 12px 0; text-align: left }
 .row { display: flex; align-items: center; gap: 12px; padding: 8px 0 }
 .row + .row { border-top: 1px solid var(--line) }
@@ -103,6 +104,7 @@ footer button:hover { color: var(--text); text-decoration: underline }
 <body>
 <svg hidden>
   <symbol id="computer" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="pointer" viewBox="0 0 24 24"><path d="M6 3l12 10-6 1-3 6z"/></symbol>
   <symbol id="mobile" viewBox="0 0 24 24"><rect x="6.500" y="2.500" width="11" height="19" rx="2.500"/><path d="M11 18.500h2"/></symbol>
 </svg>
 <main>
@@ -124,6 +126,7 @@ footer button:hover { color: var(--text); text-decoration: underline }
   <h2 data-t>Who do you want to send files to?</h2>
   <p class="soft center mouse" data-t>Click a device to choose files, or drop files on it.</p>
   <p class="soft center touch" data-t>Tap a device to choose files.</p>
+  <div id="waiting" class="card" hidden><b id="ready" class="title"></b><div id="names" class="files"></div><p id="how" class="soft"></p><div class="actions"><button type="button" id="unwanted" data-t>Cancel</button></div></div>
   <div id="devices"></div>
   </section>
   <h2 id="empty" hidden data-t>No other device is connected yet.</h2>
@@ -156,6 +159,7 @@ footer button:hover { color: var(--text); text-decoration: underline }
   <div id="more">
     <button type="button" id="add" class="plus" aria-controls="computers" hidden><svg aria-hidden="true"><use href="#computer"/></svg><span data-t>Add a computer</span></button>
     <button type="button" id="invite" class="plus" aria-controls="phone"><svg aria-hidden="true"><use href="#mobile"/></svg><span data-t>Phone or guest</span></button>
+    <button type="button" id="shortcut" class="plus" hidden><svg aria-hidden="true"><use href="#pointer"/></svg><span data-t>Send with a right click</span></button>
   </div>
 
   <p id="open" class="soft center" hidden data-t>Phones connect without encryption. Good at home, but not on a shared network.</p>
@@ -183,6 +187,7 @@ footer button:hover { color: var(--text); text-decoration: underline }
 
   <footer>
     <button type="button" id="language"></button>
+    <button type="button" id="unshortcut" hidden data-t>Remove shortcuts</button>
     <button type="button" id="quit" hidden data-t>Close AllDrop</button>
   </footer>
 </main>
@@ -269,6 +274,19 @@ const turkish = {
   "Saved": "Kaydedildi",
   "Saved. Look in your Downloads folder.": "Kaydedildi. İndirilenler klasörüne bakın.",
   "Try again": "Tekrar dene",
+  "Send with a right click": "Sağ tıkla gönder",
+  "Remove shortcuts": "Kısayolları kaldır",
+  "The shortcuts are removed.": "Kısayollar kaldırıldı.",
+  "That did not work: {0}": "Olmadı: {0}",
+  "Done. To send a file, drop it on the AllDrop icon on your desktop. Or right-click the file and choose “Send with AllDrop”; on Windows 11 it is under “Show more options”.": "Tamam. Dosya göndermek için dosyayı masaüstündeki AllDrop simgesinin üstüne bırakın. Ya da dosyaya sağ tıklayıp “AllDrop ile gönder”i seçin; Windows 11'de “Diğer seçenekleri göster” altındadır.",
+  "Done. To send a file, right-click it and choose “Send with AllDrop”. It may be under “Quick Actions” or “Services”.": "Tamam. Dosya göndermek için dosyaya sağ tıklayıp “AllDrop ile gönder”i seçin. “Hızlı Eylemler” ya da “Servisler” altında olabilir.",
+  "Done. To send a file, right-click it and choose “Send with AllDrop”. It may be under “Scripts”.": "Tamam. Dosya göndermek için dosyaya sağ tıklayıp “AllDrop ile gönder”i seçin. “Betikler” altında olabilir.",
+  "Ready to send: 1 file": "Göndermeye hazır: 1 dosya",
+  "Ready to send: {0} files": "Göndermeye hazır: {0} dosya",
+  "Click a device to send it there.": "Göndermek için cihaza tıklayın.",
+  "Connect a device, then click it to send.": "Önce bir cihaz bağlayın, sonra göndermek için ona tıklayın.",
+  "Some items cannot be sent. Zip folders first.": "Bazı öğeler gönderilemiyor. Klasörleri önce zip yapın.",
+  "AllDrop is open in a newer window. You can close this one.": "AllDrop daha yeni bir pencerede açık. Bunu kapatabilirsiniz.",
 };
 let language = navigator.language;
 try { language = localStorage.getItem("language") || language; } catch {}
@@ -300,7 +318,7 @@ function size(n) {
   while (n >= 1000 && i < 4) { n /= 1000; i++; }
   return (i && n < 100 ? n.toFixed(1) : Math.round(n)) + " " + units[i];
 }
-function status(text) { $("status").textContent = text; $("status").hidden = !text; }
+function status(text, calm) { $("status").className = calm ? "calm" : ""; $("status").textContent = text; $("status").hidden = !text; }
 function post(path, body) { return fetch(path, { method: "POST", headers: { "X-Token": token }, body }); }
 
 // Device name: saved name, then the computer name from the app, then a guess.
@@ -378,6 +396,7 @@ $("invite").onclick = () => {
   if (others) showComputers(false);
   $("phone").scrollIntoView({ block: "nearest" });
 };
+let told = false; // that some items cannot be sent
 let choosing = false; // how phones connect
 function showChoice(yes) { $("choose").hidden = !yes; $("phones").hidden = !!yes; }
 $("change").onclick = () => { choosing = true; showChoice(true); };
@@ -420,6 +439,60 @@ function connectForm(title, label, addr) {
   };
   return f;
 }
+
+// Files that were chosen outside the page, by a right click or AllDrop's icon.
+let waiting = [], offering = false;
+function showWaiting() {
+  $("waiting").hidden = !waiting.length;
+  $("ready").textContent = t(waiting.length === 1 ? "Ready to send: 1 file" : "Ready to send: {0} files", waiting.length);
+  $("names").replaceChildren(...waiting.map(f => {
+    const row = el("div", "", "row");
+    row.append(el("span", f.name), el("span", size(f.size), "soft"));
+    return row;
+  }));
+  $("how").textContent = t(others ? "Click a device to send it there." : "Connect a device, then click it to send.");
+  // Above the first steps if there is nobody to send to yet.
+  if (others) $("devices").before($("waiting")); else $("computers").before($("waiting"));
+  for (const hint of document.querySelectorAll("#send > .soft")) hint.hidden = waiting.length > 0;
+}
+function local(path, body) { return fetch("/local/" + path, { method: "POST", headers: { "X-Key": key }, body }); }
+async function noLongerWaiting() {
+  waiting = [];
+  showWaiting();
+  try { await local("taken"); } catch {}
+}
+$("unwanted").onclick = async () => { offering = true; await noLongerWaiting(); offering = false; };
+async function offerWaiting(to) {
+  if (offering) return;
+  offering = true;
+  if (await offer(to, waiting)) await noLongerWaiting();
+  offering = false;
+}
+
+async function setShortcuts(how, text) {
+  $("shortcut").disabled = $("unshortcut").disabled = true;
+  try {
+    const r = await local("shortcuts", how);
+    if (r.ok) status(t(text), true); else status(t("That did not work: {0}", await r.text()));
+  } catch {}
+  $("shortcut").disabled = $("unshortcut").disabled = false;
+  $("status").scrollIntoView({ block: "nearest" });
+}
+let system = "";
+$("shortcut").onclick = () => setShortcuts(inTurkish ? "tr" : "en", {
+  windows: "Done. To send a file, drop it on the AllDrop icon on your desktop. Or right-click the file and choose “Send with AllDrop”; on Windows 11 it is under “Show more options”.",
+  darwin: "Done. To send a file, right-click it and choose “Send with AllDrop”. It may be under “Quick Actions” or “Services”.",
+}[system] || "Done. To send a file, right-click it and choose “Send with AllDrop”. It may be under “Scripts”.");
+$("unshortcut").onclick = () => setShortcuts("remove", "The shortcuts are removed.");
+
+// Each right click opens a new window. An older one that is not in use ends
+// itself, so that this computer does not appear twice.
+const windows = new BroadcastChannel("alldrop");
+windows.onmessage = () => {
+  if (!key || closed || [...sent.values(), ...received.values()].some(x => x.open())) return;
+  end("AllDrop is open in a newer window. You can close this one.");
+};
+
 async function look() {
   if (!key || closed) return; // AllDrop was restarted; this page is no longer the owner's
   try {
@@ -432,6 +505,12 @@ async function look() {
       $("address").textContent = state.addr;
       $("mine").hidden = !state.addr;
       $("print").textContent = state.print;
+      system = state.system;
+      $("shortcut").hidden = state.shortcuts !== "off";
+      $("unshortcut").hidden = state.shortcuts !== "on";
+      if (!offering && waiting.map(f => f.id).join() !== state.files.map(f => f.id).join()) { waiting = state.files; showWaiting(); }
+      if (state.skipped && !told) status(t("Some items cannot be sent. Zip folders first."));
+      told = state.skipped;
       $("open").hidden = state.phones !== "plain";
       $("check").hidden = state.phones !== "encrypted";
       // The computer that connects the others decides for all of them.
@@ -452,7 +531,7 @@ async function look() {
 async function begin() {
   if (ticket) try {
     const r = await fetch("/local/open", { method: "POST", body: ticket });
-    if (r.ok) key = await r.text();
+    if (r.ok) { key = await r.text(); windows.postMessage("opened"); }
   } catch {}
   join();
   if (!key) return;
@@ -463,15 +542,17 @@ async function begin() {
 }
 
 $("quit").onclick = async () => {
+  try { await local("quit"); } catch {}
+  end("AllDrop is closed. You can close this window.");
+};
+function end(text) {
   closed = true;
   if (source) source.close();
-  try { await fetch("/local/quit", { method: "POST", headers: { "X-Key": key } }); } catch {}
   try { sessionStorage.clear(); } catch {}
-  $("room").hidden = $("quit").hidden = $("language").hidden = true;
-  $("status").className = "calm";
-  status(t("AllDrop is closed. You can close this window."));
+  $("room").hidden = $("quit").hidden = $("language").hidden = $("unshortcut").hidden = true;
+  status(t(text), true);
   window.close(); // browsers allow this only in some windows
-};
+}
 
 function connect() {
   if (closed) return;
@@ -522,12 +603,13 @@ function showDevices(list) {
   // The first steps are in the way once a device is connected.
   if (!others !== !list.length) showComputers(!list.length);
   others = list.length;
+  showWaiting();
   only = others === 1 ? list[0] : null;
   $("devices").replaceChildren(...list.map(d => {
     const b = el("button", "", "device");
     b.type = "button";
     b.append(icon(d.name), el("span", shownName(d.name)));
-    b.onclick = () => { target = d; $("picker").value = ""; $("picker").click(); };
+    b.onclick = () => { if (waiting.length) return offerWaiting(d); target = d; $("picker").value = ""; $("picker").click(); };
     b.ondragover = e => { e.preventDefault(); b.classList.add("over"); };
     b.ondragleave = () => b.classList.remove("over");
     b.ondrop = e => { e.preventDefault(); b.classList.remove("over"); offer(d, dropped(e.dataTransfer)); };
@@ -583,6 +665,7 @@ async function offer(to, files) {
   }
   status("");
   const ui = card($("outbox"), t("To {0}", shownName(to.name)), files), done = new Set();
+  let over = false;
   const note = el("p", t("Waiting for {0} to accept. Keep this page open.", shownName(to.name)), "soft");
   const bar = el("progress"), parts = files.map(() => 0);
   bar.max = files.reduce((sum, f) => sum + f.size, 0) || 1;
@@ -594,6 +677,7 @@ async function offer(to, files) {
   ui.actions.append(cancel);
   sent.set(id, {
     files, rows: ui.rows,
+    open: () => !over && done.size < files.length,
     started() { note.textContent = t("Sending. Keep this page open."); bar.hidden = false; },
     progress(i, part) { parts[i] = part * files[i].size; bar.value = parts.reduce((a, b) => a + b, 0); },
     finished(i) {
@@ -605,18 +689,21 @@ async function offer(to, files) {
       cancel.textContent = t("Close");
     },
     gone() {
+      over = true;
       note.textContent = t(done.size === files.length ? "All files sent." : "Transfer ended.");
       bar.hidden = true;
       cancel.textContent = t("Close");
       cancel.onclick = () => { ui.c.remove(); sent.delete(id); };
     },
   });
+  return true;
 }
 function upload(d) {
   const s = sent.get(d.id);
   if (!s) return;
   const f = s.files[d.file], state = s.rows[d.file].state, x = new XMLHttpRequest();
   s.started();
+  if (f.id) return uploadChosen(d, s, f, state);
   x.open("POST", "/put/" + d.pull);
   x.setRequestHeader("X-Token", token);
   x.upload.onprogress = e => {
@@ -627,6 +714,32 @@ function upload(d) {
   x.onload = () => { if (x.status === 204) { state.textContent = t("Sent"); s.finished(d.file); } else state.textContent = t("Interrupted"); };
   x.onerror = () => { state.textContent = t("Interrupted"); };
   x.send(f);
+}
+
+// AllDrop itself reads a file that was chosen outside the page.
+async function uploadChosen(d, s, f, state) {
+  let ok = false;
+  try {
+    const r = await fetch("/local/put?pull=" + d.pull + "&file=" + f.id, { method: "POST", headers: { "X-Key": key, "X-Token": token } });
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (let text = ""; r.ok;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += value;
+      const lines = text.split("\n");
+      text = lines.pop();
+      const last = lines.pop();
+      if (last === "ok") ok = true;
+      else if (last) {
+        const part = f.size ? last / f.size : 1;
+        state.textContent = Math.floor(part * 100) + "%";
+        s.progress(d.file, part);
+      }
+    }
+  } catch {}
+  if (ok) s.progress(d.file, 1);
+  state.textContent = t(ok ? "Sent" : "Interrupted");
+  if (ok) s.finished(d.file);
 }
 
 // Receiving: the browser downloads each file, one after another.
@@ -657,6 +770,7 @@ function showOffer(d) {
   save.disabled = true;
   setTimeout(() => { save.disabled = false; }, 700);
   received.set(d.id, {
+    open: () => !over && done.size < d.files.length,
     finished(i, ok) {
       busy = false;
       ui.rows[i].state.textContent = t(ok ? "Saved" : "Interrupted");

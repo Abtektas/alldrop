@@ -18,6 +18,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -76,6 +77,11 @@ type node struct {
 	pages     int       // open pages in this computer's browser
 	pageLeft  time.Time // when the last of them closed
 	quit      func()    // ends the program
+
+	picked   map[string]pickedFile // chosen outside the page, by ID
+	waiting  []pickedFile          // those that the page has not offered yet
+	pickedAt time.Time             // the last of them
+	skipped  bool                  // some could not be used
 }
 
 type membership struct {
@@ -88,7 +94,7 @@ type membership struct {
 
 func newNode(name string, port int, plain bool, cert tls.Certificate, s *store) *node {
 	n := &node{id: newID(), ownerKey: newID(), name: name, port: port, cert: cert, store: s,
-		refused: map[string]time.Time{}, tickets: map[string]time.Time{}, announced: func(string) {},
+		refused: map[string]time.Time{}, tickets: map[string]time.Time{}, picked: map[string]pickedFile{}, announced: func(string) {},
 		pairing: &pairing{print: sha256.Sum256(cert.Certificate[0])}, quit: func() { os.Exit(0) }}
 	n.plain.Store(plain)
 	n.host()
@@ -524,6 +530,8 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			limit = 0
 		case upload:
 			limit = 0
+		case r.URL.Path == "/local/pick" && local:
+			limit = maxOffer // many paths
 		case r.URL.Path == "/offer":
 			if h != nil && !h.knows(r.Header.Get("X-Token")) {
 				http.Error(w, "unknown device", http.StatusForbidden)
@@ -685,6 +693,10 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(instance{n.id, n.store.proveInstance(n.port, n.id, nonce)})
 		return
 	}
+	if r.URL.Path == "/local/pick" && r.Method == "POST" {
+		n.servePick(w, r)
+		return
+	}
 	if !n.fromOwner(r) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
@@ -692,6 +704,23 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/local/quit" && r.Method == "POST" {
 		w.WriteHeader(http.StatusNoContent)
 		time.AfterFunc(300*time.Millisecond, n.quit) // after the answer
+		return
+	}
+	if r.URL.Path == "/local/taken" && r.Method == "POST" {
+		n.serveTaken(w)
+		return
+	}
+	if r.URL.Path == "/local/put" && r.Method == "POST" {
+		n.servePutPicked(w, r)
+		return
+	}
+	if r.URL.Path == "/local/shortcuts" && r.Method == "POST" {
+		how, _ := io.ReadAll(r.Body)
+		if err := setShortcuts(string(how)); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if r.URL.Path == "/local/phones" && r.Method == "POST" {
@@ -724,7 +753,18 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 			Print  string  `json:"print"`  // of the certificate that phones warn about
 			Phones string  `json:"phones"` // "plain", "encrypted", or "" to ask the owner
 			Found  []entry `json:"found"`
-		}{Name: n.name, Found: []entry{}}
+
+			Files     []pickedFile `json:"files"`     // chosen outside the page
+			Skipped   bool         `json:"skipped"`   // some of them could not be used
+			System    string       `json:"system"`    // "windows", "darwin" or "linux"
+			Shortcuts string       `json:"shortcuts"` // "on", "off", or "" if impossible
+		}{Name: n.name, Found: []entry{}, Files: []pickedFile{}, System: runtime.GOOS}
+		if installed() != "" {
+			state.Shortcuts = "off"
+			if hasShortcuts() {
+				state.Shortcuts = "on"
+			}
+		}
 		n.mu.Lock()
 		if n.member != nil {
 			state.Host = n.member.name
@@ -741,6 +781,7 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		state.Files, state.Skipped = append(state.Files, n.waiting...), n.skipped
 		for _, p := range n.found {
 			state.Found = append(state.Found, entry{p.name, p.addr})
 		}
