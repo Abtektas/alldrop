@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -235,6 +236,69 @@ func (n *node) servePair(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(reply)
 }
 
+// together is what computers that belong together tell each other while they
+// are connected. The keys go both ways: otherwise a host would not know the
+// computers that its member knew before, and could not join them later.
+type together struct {
+	Code   string   `json:"code,omitempty"` // proves that the member was let in
+	Keys   []string `json:"keys"`
+	People []person `json:"people,omitempty"`
+}
+
+func (n *node) serveTogether(w http.ResponseWriter, r *http.Request) {
+	n.mu.Lock()
+	h := n.hub
+	n.mu.Unlock()
+	if h == nil {
+		http.Error(w, "not a host", http.StatusConflict)
+		return
+	}
+	var req together
+	if r.TLS == nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&req) != nil ||
+		!hmac.Equal([]byte(req.Code), []byte(h.memberKey)) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	n.store.trust(req.Keys)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(together{Keys: n.store.keys(),
+		People: append([]person{{ID: n.store.computer(), Name: n.store.name(n.name)}}, h.people()...)})
+}
+
+// keepTogether exchanges keys and names with the host. Versions up to v0.10.1
+// do not know this request. It returns false if the host does not know us any
+// more: AllDrop was restarted there, and answers as if nothing had happened.
+func (n *node) keepTogether(m *membership) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	body, _ := json.Marshal(together{Code: m.code, Keys: n.store.keys()})
+	r, err := http.NewRequestWithContext(ctx, "POST", "https://"+m.addr+"/together", bytes.NewReader(body))
+	if err != nil {
+		return true
+	}
+	res, err := m.client.Do(r)
+	if err != nil {
+		return true
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusForbidden {
+		return false
+	}
+	var host together
+	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&host) != nil {
+		return true
+	}
+	n.store.trust(host.Keys)
+	for i := range host.People {
+		host.People[i].Addr = ""
+	}
+	if len(host.People) > 0 {
+		host.People[0].Addr = m.addr // the host itself comes first
+	}
+	n.store.remember(host.People)
+	return true
+}
+
 // join asks the host at addr to take this node as a member. With an empty code
 // it uses the trust keys.
 func (n *node) join(addr, code string) error {
@@ -257,6 +321,7 @@ func (n *node) join(addr, code string) error {
 	n.mu.Unlock()
 	old.close()
 	n.store.trust(keys)
+	n.keepTogether(m)
 	n.announced(m.name)
 	return nil
 }
@@ -443,18 +508,24 @@ func (n *node) step() {
 	if m != nil {
 		if m.alive() {
 			m.failures = 0
-			return
-		}
-		if m.failures++; m.failures < 2 {
+			if n.keepTogether(m) {
+				return
+			}
+		} else if m.failures++; m.failures < 2 {
 			return
 		}
 		n.leave()
+		n.searches = 0 // look everywhere at once
 	}
 
 	var found []peer
 	n.mu.Lock()
-	alone := n.hub != nil && !n.hub.busy()
+	h := n.hub
 	n.mu.Unlock()
+	if h != nil {
+		n.store.remember(h.people())
+	}
+	alone := h != nil && !h.busy()
 	n.known = findHosts(n.id, n.port, time.Second, n.known, alone && n.searches%sweepEvery == 0)
 	n.searches++
 	for _, p := range n.known {
@@ -475,11 +546,41 @@ func (n *node) step() {
 			found = append(found, p)
 		}
 	}
+	if alone && n.rejoin() {
+		return
+	}
 	n.mu.Lock()
 	if n.member == nil {
 		n.found = found
 	}
 	n.mu.Unlock()
+}
+
+// rejoin tries the hosts that this computer was a member of, where they were
+// last. Some networks and firewalls block the search but not the connection;
+// without this, the owner would have to enter address and code every time.
+func (n *node) rejoin() bool {
+	for _, p := range n.store.people() {
+		n.mu.Lock()
+		wait := time.Since(n.refused[p.Addr]) < refuseTime
+		n.mu.Unlock()
+		if p.Addr == "" || wait || slices.ContainsFunc(n.known, func(k peer) bool { return k.addr == p.Addr }) {
+			continue
+		}
+		// Look first: while join waits for an answer, nobody can join us.
+		c, err := net.DialTimeout("tcp", p.Addr, time.Second)
+		if err != nil {
+			continue
+		}
+		c.Close()
+		switch err := n.join(p.Addr, ""); {
+		case err == nil:
+			return true
+		case errors.Is(err, errRefused):
+			n.refuse(p.Addr)
+		}
+	}
+	return false
 }
 
 // refuse notes that a host does not know us, and forgets old notes.
@@ -566,9 +667,16 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		n.countPage(1)
 		defer n.countPage(-1)
 	}
+	if local && r.TLS == nil && r.URL.Path == "/events" { // this computer's own page, not a member
+		q := r.URL.Query()
+		q.Set("computer", n.store.computer())
+		r.URL.RawQuery = q.Encode()
+	}
 	switch {
 	case r.URL.Path == "/pair" && r.Method == "POST":
 		n.servePair(w, r)
+	case r.URL.Path == "/together" && r.Method == "POST":
+		n.serveTogether(w, r)
 	case r.URL.Path == "/ping":
 		w.Header().Set("Server", "AllDrop")
 		if h == nil {
@@ -823,6 +931,8 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 			Phones string  `json:"phones"` // "plain", "encrypted", or "" to ask the owner
 			Found  []entry `json:"found"`
 
+			People []person `json:"people"` // everyone who was connected once
+
 			Files     []pickedFile `json:"files"`     // chosen outside the page
 			Skipped   bool         `json:"skipped"`   // some of them could not be used
 			System    string       `json:"system"`    // "windows", "darwin" or "linux"
@@ -834,7 +944,7 @@ func (n *node) serveLocal(w http.ResponseWriter, r *http.Request) {
 			Path      string       `json:"path"`  // of the same folder
 			Version   string       `json:"version"`
 			Updates   bool         `json:"updates"` // AllDrop can look for new versions
-		}{Name: n.name, Found: []entry{}, Files: []pickedFile{}, System: runtime.GOOS,
+		}{Name: n.name, Found: []entry{}, People: append([]person{}, n.store.people()...), Files: []pickedFile{}, System: runtime.GOOS,
 			Autostart: hasAutostart(), Icons: n.store.iconNames(), Version: version, Updates: canUpdate()}
 		state.Place, state.Path = n.store.saveFolder()
 		if installed() != "" {

@@ -54,6 +54,7 @@ button:disabled { opacity: .55; cursor: default }
 .code:focus { outline: 0; background-image: linear-gradient(var(--accent), var(--accent)), repeating-linear-gradient(90deg, var(--tint) 0 calc(var(--cell) - 6px), transparent calc(var(--cell) - 6px) var(--cell)) !important; background-size: calc(var(--cell) * 6 - 6px) 3px, calc(var(--cell) * 6) 100% !important; background-position: 0 100%, 0 0 !important }
 #pair { display: flex; justify-content: center; gap: 6px; margin: 12px 0; user-select: all }
 #pair span { display: grid; place-items: center; width: 46px; height: 60px; border: 2px solid var(--accent); border-radius: 12px; color: var(--accent); font: 700 30px/1 ui-monospace, Consolas, monospace }
+.device.away > :not(.soft) { opacity: .45; filter: grayscale(1) }
 .connect { text-align: center }
 .connect .actions { justify-content: center }
 .connect h3 { margin: 0; font-size: 22px; overflow-wrap: anywhere }
@@ -335,6 +336,8 @@ const turkish = {
   "To add a computer, use the code shown on {0}.": "Bilgisayar eklemek için {0} ekranındaki kodu kullanın.",
   "Enter the address and code shown on the other computer:": "Diğer bilgisayarda görünen adresi ve kodu yazın:",
   "Choose one or more files. Folders cannot be sent; zip them first.": "Bir ya da daha fazla dosya seçin. Klasör gönderilemez, önce zip yapın.",
+  "Offline": "Kapalı",
+  "{0} is offline. Open AllDrop there, and it connects by itself.": "{0} şu an kapalı. Orada AllDrop'u açın, kendiliğinden bağlanır.",
   "Could not reach {0}. Check that its AllDrop page is open.": "{0} cihazına ulaşılamadı. Orada AllDrop sayfasının açık olduğuna bakın.",
   "To {0}": "Alıcı: {0}",
   "Waiting for {0} to accept. Keep this page open.": "{0} kabul etsin diye bekleniyor. Bu sayfayı açık tutun.",
@@ -777,6 +780,7 @@ async function look() {
       if (!offering && waiting.map(f => f.id).join() !== state.files.map(f => f.id).join()) { waiting = state.files; sendTo = state.to; showWaiting(); }
       const receiver = sendTo && online.find(d => d.name === sendTo);
       if (receiver && waiting.length) offerWaiting(receiver);
+      if (JSON.stringify(people) !== JSON.stringify(state.people)) { people = state.people; showDevices(online); }
       showIcons(state.icons);
       showPlace(state.place, state.path);
       $("autostart").hidden = !state.shortcuts;
@@ -870,7 +874,7 @@ function connect() {
 }
 
 let news = updated ? t("AllDrop is updated to {0}.", updated) : "";
-let others = 0, only = null, online = [];
+let others = 0, only = null, online = [], people = [];
 function shownName(name) { return name.replace(/ \(guest( \d+)?\)$/, (_, n) => " (" + t("guest") + (n || "") + ")"); }
 // Everyone gets an animal and a colour. They are kept, so that people stay easy
 // to recognize, and two differ as long as there are enough.
@@ -897,16 +901,18 @@ function avatar(name, small) {
 }
 function kind(name) { return t(/iPhone|iPad|Android|phone|telefon/i.test(name) ? "Phone" : / \(guest( \d+)?\)$/.test(name) ? "Guest" : "Computer"); }
 function showDevices(list) {
-  $("send").hidden = !list.length;
-  $("empty").hidden = !!key || list.length > 0;
-  $("add").hidden = !key || !list.length;
+  // Whoever was connected once stays here, also while away.
+  const away = people.filter(p => !list.some(d => d.computer ? d.computer === p.id : d.name === p.name)), all = list.length + away.length;
+  $("send").hidden = !all;
+  $("empty").hidden = !!key || all > 0;
+  $("add").hidden = !key || !all;
   // The first steps are in the way once a device is connected.
-  if (!others !== !list.length) showComputers(!list.length);
-  others = list.length;
+  if (!others !== !all) showComputers(!all);
+  others = all;
   online = list;
   showWaiting();
-  only = others === 1 ? list[0] : null;
-  $("devices").replaceChildren(...list.map(d => {
+  only = list.length === 1 ? list[0] : null;
+  $("devices").replaceChildren(...[...list, ...away].map(d => {
     const b = el("button", "", "device");
     b.type = "button";
     b.style.setProperty("--c", lookOf(d.name)[1]);
@@ -915,6 +921,12 @@ function showDevices(list) {
     b.ondragover = e => { e.preventDefault(); b.classList.add("over"); };
     b.ondragleave = () => b.classList.remove("over");
     b.ondrop = e => { e.preventDefault(); b.classList.remove("over"); offer(d, dropped(e.dataTransfer)); };
+    if (away.includes(d)) {
+      b.classList.add("away");
+      b.append(el("span", t("Offline"), "soft"));
+      b.ondragover = b.ondragleave = b.ondrop = null;
+      b.onclick = () => status(t("{0} is offline. Open AllDrop there, and it connects by itself.", d.name));
+    }
     return b;
   }));
 }

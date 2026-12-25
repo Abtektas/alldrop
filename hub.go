@@ -44,6 +44,7 @@ type device struct {
 	addr            string      // where it joined from; see guesser
 	guest           bool        // joined with the guest code
 	remote          bool        // not on the host computer itself
+	computer        string      // the lasting ID of the owner's computer; see store.computer
 	events          chan []byte // nil while offline
 	queued          int         // bytes in events
 	offline         *time.Timer
@@ -135,6 +136,19 @@ func (h *hub) busy() bool {
 		}
 	}
 	return false
+}
+
+// people lists the owners' computers that are online here.
+func (h *hub) people() []person {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var list []person
+	for _, d := range h.devices {
+		if d.computer != "" && d.events != nil {
+			list = append(list, person{ID: d.computer, Name: d.chosen})
+		}
+	}
+	return list
 }
 
 // sending reports whether a file is on its way.
@@ -237,14 +251,15 @@ func (h *hub) send(d *device, event string, data any) bool {
 // sendDevices tells every page who is online. The caller holds h.mu.
 func (h *hub) sendDevices() {
 	type entry struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
+		ID       string `json:"id"`
+		Name     string `json:"name"`
+		Computer string `json:"computer,omitempty"`
 	}
 	for _, to := range h.devices {
 		list := []entry{}
 		for _, d := range h.devices {
 			if d != to && d.events != nil {
-				list = append(list, entry{d.id, d.name})
+				list = append(list, entry{d.id, d.name, d.computer})
 			}
 		}
 		sort.Slice(list, func(a, b int) bool { return list[a].Name+list[a].ID < list[b].Name+list[b].ID })
@@ -337,6 +352,9 @@ func (h *hub) serveEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.chosen != chosen { // a reconnecting page keeps its name
 		d.chosen, d.name = chosen, h.nameFor(d, chosen)
+	}
+	if c := r.URL.Query().Get("computer"); !d.guest && len(c) == 32 {
+		d.computer = c
 	}
 	d.events, d.queued = events, 0
 	h.sendHello(d)
