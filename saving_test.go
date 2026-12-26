@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -77,12 +76,7 @@ func TestSave(t *testing.T) {
 		n.store.setFolder(dir)
 		to, from := ownerPage(t, n, addr), ownerPage(t, a, addrA)
 		for name, c := range map[string]*client{"to": to, "from": from} {
-			r, err := http.Get(c.base + "/events?token=" + c.token + "&name=" + name + c.token[:4])
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer r.Body.Close()
-			c.events = bufio.NewScanner(r.Body)
+			c.listen(name + c.token[:4])
 		}
 		var list []struct{ ID, Name string }
 		target := ""

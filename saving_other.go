@@ -26,7 +26,7 @@ func systemFolder(place string) string {
 		return path
 	}
 	data, _ := os.ReadFile(filepath.Join(config, "user-dirs.dirs"))
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		if value, ok := strings.CutPrefix(strings.TrimSpace(line), key); ok {
 			value = strings.Trim(value, `"`)
 			if rest, ok := strings.CutPrefix(value, "$HOME"); ok {

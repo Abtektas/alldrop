@@ -271,7 +271,7 @@ func (n *node) keep(part, dir, name string) (string, error) {
 		name = fmt.Sprintf("%s (%d)%s", stem, i, ext)
 	}
 	var err error
-	for i := 0; i < 20; i++ { // on Windows, a virus scanner may be reading it
+	for range 20 { // on Windows, a virus scanner may be reading it
 		if err = os.Rename(part, filepath.Join(dir, name)); err == nil {
 			return name, nil
 		}

@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"runtime"
 	"slices"
@@ -67,13 +68,19 @@ func join(t *testing.T, base, name string) *client {
 	var joined struct{ Token string }
 	json.Unmarshal(b, &joined)
 	c.token = joined.Token
-	r, err := http.Get(base + "/events?token=" + c.token + "&name=" + name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { r.Body.Close() })
-	c.events = bufio.NewScanner(r.Body)
+	c.listen(name)
 	return c
+}
+
+// listen opens the page's events, under this name, until the test ends.
+func (c *client) listen(name string) {
+	c.t.Helper()
+	r, err := http.Get(c.base + "/events?token=" + c.token + "&name=" + url.QueryEscape(name))
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	c.t.Cleanup(func() { r.Body.Close() })
+	c.events = bufio.NewScanner(r.Body)
 }
 
 // request sends one request with pairs of header names and values.
@@ -590,7 +597,7 @@ func TestBadHost(t *testing.T) {
 			t.Error("the host did not get the token")
 		}
 		if r.URL.Path == "/get/redirect/0" {
-			http.Redirect(w, r, "https://evil.example/", 302)
+			http.Redirect(w, r, "https://evil.example/", http.StatusFound)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html")
@@ -627,12 +634,7 @@ func TestBadHost(t *testing.T) {
 // A connection that breaks at the wrong moment must not lose an offer.
 func TestOfferIsRepeated(t *testing.T) {
 	_, to, id := setup(t, 1)
-	r, err := http.Get(to.base + "/events?token=" + to.token + "&name=B")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Body.Close()
-	to.events = bufio.NewScanner(r.Body)
+	to.listen("B")
 	var again struct{ ID string }
 	to.wait("offer", &again)
 	if again.ID != id {

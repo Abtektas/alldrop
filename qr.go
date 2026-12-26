@@ -100,7 +100,7 @@ func (q *qr) square(cx, cy, radius, solid int) {
 func (q *qr) format() {
 	const bits = 0b111011111000100
 	on := func(i int) bool { return bits>>i&1 == 1 }
-	for i := 0; i < 15; i++ {
+	for i := range 15 {
 		switch {
 		case i < 6:
 			q.set(8, i, on(i))
@@ -136,7 +136,7 @@ func reedSolomon(data []byte, n int) []byte {
 	gen := make([]byte, n) // generator polynomial without its leading 1
 	gen[n-1] = 1
 	root := byte(1)
-	for i := 0; i < n; i++ {
+	for range n {
 		for j := range gen {
 			gen[j] = gfMul(gen[j], root)
 			if j+1 < n {

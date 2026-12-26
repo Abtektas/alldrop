@@ -26,7 +26,6 @@ func dataPath(parts ...string) string {
 }
 
 func installed() string            { return dataPath("alldrop", "alldrop") }
-func copyProgram(to string) error  { return copyFile(to) }
 func hasShortcuts() bool           { return exists(launcher()) }
 func launcher() string             { return dataPath("applications", "alldrop.desktop") }
 func kdeMenu() string              { return dataPath("kio", "servicemenus", "alldrop.desktop") }

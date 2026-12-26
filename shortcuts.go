@@ -2,9 +2,7 @@ package main
 
 import (
 	"errors"
-	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -136,32 +134,4 @@ func sameFile(a, b string) bool {
 func exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
-}
-
-// copyFile copies this program in one step, so that no half copy remains.
-func copyFile(to string) error {
-	path, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	from, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer from.Close()
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		return err
-	}
-	out, err := os.OpenFile(to+".new", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, from)
-	if err = errors.Join(err, out.Close()); err == nil {
-		err = os.Rename(to+".new", to)
-	}
-	if err != nil {
-		os.Remove(to + ".new")
-	}
-	return err
 }
