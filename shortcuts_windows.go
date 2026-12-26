@@ -26,8 +26,6 @@ func installed() string {
 	return filepath.Join(dir, "AllDrop", "AllDrop.exe")
 }
 
-func copyProgram(to string) error { return copyFile(to) }
-
 func runsFrom(copy string) bool {
 	path, err := os.Executable()
 	return err == nil && sameFile(path, copy)

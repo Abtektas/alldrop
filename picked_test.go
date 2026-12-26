@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -71,12 +70,7 @@ func TestPickedFiles(t *testing.T) {
 		// Send both to a page on the other computer.
 		from, to := ownerPage(t, n, addr), ownerPage(t, a, addrA)
 		for _, c := range []*client{to, from} {
-			r, err := http.Get(c.base + "/events?token=" + c.token + "&name=" + name + c.token[:4])
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer r.Body.Close()
-			c.events = bufio.NewScanner(r.Body)
+			c.listen(name + c.token[:4])
 		}
 		var list []struct{ ID, Name string }
 		from.wait("devices", &list)

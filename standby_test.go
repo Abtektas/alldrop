@@ -1,9 +1,7 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -70,12 +68,7 @@ func TestStandby(t *testing.T) {
 // ownerEvents opens an owner's page with its events.
 func ownerEvents(t *testing.T, n *node, addr, name string) *client {
 	c := ownerPage(t, n, addr)
-	r, err := http.Get(c.base + "/events?token=" + c.token + "&name=" + strings.ReplaceAll(name, " ", "+"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { r.Body.Close() })
-	c.events = bufio.NewScanner(r.Body)
+	c.listen(name)
 	return c
 }
 
@@ -83,7 +76,9 @@ func ownerEvents(t *testing.T, n *node, addr, name string) *client {
 func TestOpenPage(t *testing.T) {
 	n := testNode(t, "A")
 	addr, _ := start(t, n)
-	ask := func(headers ...string) (int, string) { return request(t, "POST", "http://"+addr+"/local/page", "", headers...) }
+	ask := func(headers ...string) (int, string) {
+		return request(t, "POST", "http://"+addr+"/local/page", "", headers...)
+	}
 	if c, _ := ask(); c != 403 {
 		t.Error("opened a page although AllDrop must not: ", c)
 	}
